@@ -239,3 +239,9 @@ test('Inbox offers "Pick your name for push alerts" when no name is claimed (UX-
   assert.match(src, /myName\(\) \? \(myToken\(\)[\s\S]*?data-act="inbox-pick-name">Pick your name for push alerts</);
   assert.match(page(), /act === 'inbox-pick-name'\) \{ closeInbox\(\); clubSheet = \{ view: 'whoami' \}/);
 });
+
+test('the join screen name box starts with the account name only when signed in, and the claim stays explicit', () => {
+  const src = appModule('identity');
+  assert.ok(src.includes("id=\"whoami-name\" autocomplete=\"off\" maxlength=\"40\" placeholder=\"Your name\"${acctIn() && acct.account.name ? ` value=\"${esc(c.dym ? c.dym.name : acct.account.name)}\"` : ''}>"));
+  assert.match(page(), /data-form="whoami"\]'\)\) \{ e\.preventDefault\(\); claimName\(\$\('#whoami-name'\)\.value\)/);
+});
