@@ -35,6 +35,8 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 neon.neonConfig.fetchEndpoint = () => `http://127.0.0.1:${server.address().port}/sql`;
 process.env.DATABASE_URL = 'postgres://local:local@localhost/throwaway';
+const FEED_KEY = 'calendar-check-throwaway-secret-0123456789abcdef'; // made up; the production secret is CALENDAR_FEED_KEY in Vercel
+process.env.CALENDAR_FEED_KEY = FEED_KEY;
 
 const load = async name => (await import(pathToFileURL(path.join(root, 'api', name + '.js')).href)).default;
 const [club, events, players] = await Promise.all(['club', 'events', 'players'].map(load));
@@ -121,13 +123,44 @@ await step('the club feed: a valid calendar with the nights, the event and the l
   assert.equal((await feedRaw(clubToken, { headers: { 'if-none-match': 'W/"stale"' } })).status, 200);
 });
 
-await step('only a hash of a link is stored; asking again does not replace a working link', async () => {
-  const rows = (await pg.query(`SELECT scope, token_hash FROM calendar_feeds`)).rows;
+await step('the link itself is not stored (id, version, times only); showing it twice gives the same link and asking again changes nothing', async () => {
+  const rows = (await pg.query(`SELECT scope, token_hash, feed_id, version, last_used_at FROM calendar_feeds`)).rows;
   assert.deepEqual(rows.map(r => r.scope), ['club']);
-  assert.ok(rows[0].token_hash !== clubToken && !rows[0].token_hash.includes(clubToken) && /^[0-9a-f]{64}$/.test(rows[0].token_hash));
+  assert.equal(rows[0].token_hash, null, 'no token and no hash of one');
+  assert.equal(Number(rows[0].version), 1);
+  assert.ok(rows[0].last_used_at, 'the feed was read, so its last use is kept');
+  assert.ok(clubToken.startsWith(rows[0].feed_id) && clubToken.length === 32);
+  for (const v of Object.values(rows[0])) assert.ok(v == null || !String(v).includes(clubToken.slice(8)), 'the proof part of the token is nowhere in the row');
+  const a = ok(await C('cal-club', { op: 'show', ...ORG })), b = ok(await C('cal-club', { op: 'show', ...ORG }));
+  assert.deepEqual([a.token, b.token, a.path], [clubToken, clubToken, `/cal/${clubToken}.ics`]);
   const again = ok(await C('cal-club', { op: 'make', ...ORG }));
-  assert.deepEqual([again.active, again.exists, again.token], [true, true, undefined]);
-  assert.equal((await feedRaw(clubToken)).status, 200, 'the old link still works');
+  assert.equal(again.token, clubToken, 'make on an existing feed shows the same link');
+  assert.equal((await feedRaw(clubToken)).status, 200, 'the link still works');
+  const sh = await raw(club, 'POST', { body: { code, action: 'cal-club', op: 'show', ...ORG } });
+  assert.equal(sh.headers['cache-control'], 'no-store');
+  assert.equal(ok(await C('cal-info', { ...ORG })).keyed, true);
+  assert.equal(ok(await C('cal-info', { ...ORG })).club.canShow, true);
+  assert.ok(!JSON.stringify(ok(await C('cal-info', { ...ORG }))).includes(clubToken), 'cal-info never carries a link');
+});
+
+await step('who may see a link again: the feed owner only, never another member, never an organizer for a player feed', async () => {
+  ok(await C('cal-player', { op: 'make', ...ME('Ben') }));
+  ok(await C('cal-player', { op: 'make', ...ME('Ana') }));
+  assert.equal((await C('cal-club', { op: 'show' })).status, 403, 'no credential');
+  assert.equal((await C('cal-club', { op: 'show', ...ME('Ben') })).status, 403, 'a member is not an organizer');
+  assert.equal((await C('cal-club', { op: 'show', pin: '000000' })).status, 403);
+  assert.equal((await C('cal-player', { op: 'show' })).status, 403);
+  assert.equal((await C('cal-player', { op: 'show', playerName: 'Ben', playerToken: tok.Ana })).status, 403, "another member's token");
+  assert.equal((await C('cal-player', { op: 'show', ...ORG })).status, 403, 'an organizer does not read a player link');
+  const mine = ok(await C('cal-player', { op: 'show', ...ME('Ben') })), again = ok(await C('cal-player', { op: 'show', ...ME('Ben') }));
+  assert.equal(mine.token, again.token);
+  assert.notEqual(mine.token, clubToken);
+  assert.equal(ok(await C('cal-player', { op: 'show', ...ME('Ana') })).token === mine.token, false, 'each member gets their own');
+  const none = ok(await C('cal-player', { op: 'show', ...ME('Di') }));
+  assert.deepEqual([none.active, none.token], [false, undefined], 'no feed, nothing to show');
+  const info = ok(await C('cal-info', { ...ME('Ben') }));
+  assert.equal(info.club.canShow, true, 'a member learns that a club feed exists, never its link');
+  assert.ok(!JSON.stringify(info).includes(clubToken));
 });
 
 await step('reset: the old link stops at once and the new one works; off removes it', async () => {
@@ -187,8 +220,9 @@ await step('exports say whether a feed exists and never carry a link or its hash
   assert.equal(mine.calendarFeed.active, true);
   const all = ok(await C('export', { ...ORG }));
   assert.deepEqual(all.calendar, { timeZone: 'America/New_York', clubFeed: true, playerFeeds: 2 });
-  const hashes = (await pg.query(`SELECT token_hash FROM calendar_feeds`)).rows.map(r => r.token_hash);
-  for (const text of [JSON.stringify(mine), JSON.stringify(all)]) for (const s of [clubToken, anaToken, ...hashes]) assert.ok(!text.includes(s));
+  const rows = (await pg.query(`SELECT token_hash, feed_id FROM calendar_feeds`)).rows;
+  const hashes = rows.map(r => r.token_hash).filter(Boolean), ids = rows.map(r => r.feed_id).filter(Boolean);
+  for (const text of [JSON.stringify(mine), JSON.stringify(all)]) for (const s of [clubToken, anaToken, ...hashes, ...ids]) assert.ok(!text.includes(s));
 });
 
 await step('a rename carries the link along; releasing a name ends it', async () => {
@@ -207,6 +241,58 @@ await step('a rename moves the feed to the new name', async () => {
   const { cal } = await feedOf(diToken);
   assert.match(cal.props['X-WR-CALNAME'], /^Diana at /);
   assert.equal((await pg.query(`SELECT scope FROM calendar_feeds WHERE scope IN ('p:di','p:diana')`)).rows.map(r => r.scope).join(), 'p:diana');
+});
+
+await step('a feed made the old way keeps working and cannot be shown until it is reset; reset moves it to the keyed scheme', async () => {
+  const legacy = 'L'.repeat(8) + 'e'.repeat(24); // any 32-character token
+  const hash = (await import('node:crypto')).createHash('sha256').update('dink-score-calendar-feed|' + legacy).digest('hex');
+  await pg.query(`DELETE FROM calendar_feeds WHERE scope = 'p:ben'`);
+  await pg.query(`INSERT INTO calendar_feeds (club, scope, token_hash) VALUES ($1, 'p:ben', $2)`, [code, hash]);
+  assert.equal((await feedRaw(legacy)).status, 200, 'a legacy link works');
+  const s = ok(await C('cal-player', { op: 'show', ...ME('Ben') }));
+  assert.deepEqual([s.active, s.legacy, s.token], [true, true, undefined], 'it cannot be shown again');
+  assert.equal(ok(await C('cal-player', { op: 'make', ...ME('Ben') })).token, undefined, 'asking again changes nothing');
+  assert.equal((await feedRaw(legacy)).status, 200);
+  const info = ok(await C('cal-info', { ...ME('Ben') }));
+  assert.deepEqual([info.player.active, info.player.canShow], [true, false]);
+  const fresh = tokenFrom(ok(await C('cal-player', { op: 'reset', ...ME('Ben') })));
+  assert.equal((await feedRaw(legacy)).status, 404, 'reset ends the legacy link at once');
+  assert.equal((await feedRaw(fresh)).status, 200);
+  const row = (await pg.query(`SELECT token_hash, version FROM calendar_feeds WHERE scope = 'p:ben'`)).rows[0];
+  assert.deepEqual([row.token_hash, Number(row.version)], [null, 1]);
+  assert.equal(ok(await C('cal-player', { op: 'show', ...ME('Ben') })).token, fresh);
+  const second = tokenFrom(ok(await C('cal-player', { op: 'reset', ...ME('Ben') })));
+  assert.notEqual(second, fresh);
+  assert.equal((await feedRaw(fresh)).status, 404, 'the old keyed link 404s after a reset');
+  assert.equal((await feedRaw(second)).status, 200);
+  assert.equal((await pg.query(`SELECT version FROM calendar_feeds WHERE scope = 'p:ben'`)).rows[0].version, 2);
+  const wrong = second.slice(0, 8) + (second[8] === 'A' ? 'B' : 'A') + second.slice(9);
+  assert.equal((await feedRaw(wrong)).status, 404, 'right id, wrong proof');
+});
+
+await step('without the server secret nothing is derived: show says it is not available and new links are hash-only', async () => {
+  const keyed = ok(await C('cal-club', { op: 'show', ...ORG })).token;
+  for (const bad of [undefined, '', 'too-short']) {
+    if (bad === undefined) delete process.env.CALENDAR_FEED_KEY; else process.env.CALENDAR_FEED_KEY = bad;
+    const s = ok(await C('cal-club', { op: 'show', ...ORG }));
+    assert.deepEqual([s.active, s.available, s.token], [true, false, undefined], 'a keyed feed cannot be shown without the key: ' + JSON.stringify(bad));
+    assert.equal((await feedRaw(keyed)).status, 404, 'and cannot be verified');
+    assert.equal(ok(await C('cal-info', { ...ORG })).keyed, false);
+    assert.equal(ok(await C('cal-info', { ...ORG })).club.canShow, false);
+  }
+  delete process.env.CALENDAR_FEED_KEY;
+  ok(await C('cal-player', { op: 'off', ...ME('Ben') }));
+  const old = ok(await C('cal-player', { op: 'make', ...ME('Ben') }));
+  assert.ok(old.token && old.shownOnce, 'the old hash-only way, shown once');
+  assert.equal((await feedRaw(old.token)).status, 200);
+  const row = (await pg.query(`SELECT token_hash, feed_id, version FROM calendar_feeds WHERE scope = 'p:ben'`)).rows[0];
+  assert.deepEqual([/^[0-9a-f]{64}$/.test(row.token_hash), row.feed_id, row.version], [true, null, null]);
+  assert.deepEqual([ok(await C('cal-player', { op: 'show', ...ME('Ben') })).token], [undefined]);
+  process.env.CALENDAR_FEED_KEY = FEED_KEY;
+  assert.equal((await feedRaw(keyed)).status, 200, 'the keyed link works again with the key back');
+  assert.equal((await feedRaw(old.token)).status, 200, 'a hash-only link works either way');
+  ok(await C('cal-player', { op: 'reset', ...ME('Ben') }));
+  assert.equal((await feedRaw(old.token)).status, 404);
 });
 
 await step('anonymising a player deletes their feed; a feed link is limited per network', async () => {

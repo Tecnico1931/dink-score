@@ -7,7 +7,8 @@ const calBrowserZone = () => { try { return Intl.DateTimeFormat().resolvedOption
 const calLoad = () => (calMod ? Promise.resolve(calMod) : import('./ics.js').then(m => (calMod = m)));
 const calCreds = () => Object.assign(myName() && myToken() ? { playerName: myName(), playerToken: myToken() } : {}, adminCreds());
 const calCall = body => api('club', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, calCreds())) });
-// A link can only be shown when it is made (the server keeps a hash), so this phone remembers the ones it made, per club.
+// A link made the new way is asked of the server each time the screen opens (it is derived there, see _calendarfeeds.js) and only kept in
+// the open sheet. Only an older feed, or a server without the secret, has a link that can be shown just once: this phone remembers that one.
 const calLinkGet = scope => { try { return (store.get('pb.calLinks', {}) || {})[club.code + ':' + scope] || ''; } catch { return ''; } };
 const calLinkSet = (scope, path) => { const all = Object.assign({}, store.get('pb.calLinks', {})); if (path) all[club.code + ':' + scope] = location.origin + path; else delete all[club.code + ':' + scope]; store.set('pb.calLinks', all); };
 const calWebcal = https => https.replace(/^https?:\/\//, 'webcal://');
@@ -22,7 +23,7 @@ async function calInfo() {
 
 async function calOpen() {
   if (!club) { showToast('Join a club first, then its game nights and matches can go in your calendar.', false); return; }
-  clubSheet = { view: 'calendar', info: null, error: '', msg: '', busy: false, armed: null };
+  clubSheet = { view: 'calendar', info: null, error: '', msg: '', busy: false, armed: null, links: {} };
   renderClub();
   const hd = $('#club-h'); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); }
   const c = clubSheet;
@@ -37,11 +38,25 @@ async function calOpen() {
     c.info = d;
   } catch (err) { if (clubSheet !== c) return; c.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; }
   renderClub();
+  if (c.info) { await calFetchLinks(c); if (clubSheet === c) renderClub(); }
+}
+
+// Ask for the current link of each feed that can show it: my own, and the club's for an organizer. Never another member's.
+async function calFetchLinks(c) {
+  c.links = c.links || {};
+  for (const scope of ['player', 'club']) {
+    const f = scope === 'club' ? c.info.club : c.info.player;
+    if (!f || !f.active || !f.canShow || c.links[scope] || (scope === 'club' && !c.info.canOrganize)) continue;
+    try {
+      const d = await calCall({ action: scope === 'club' ? 'cal-club' : 'cal-player', op: 'show' });
+      if (d.token) { c.links[scope] = location.origin + d.path; calLinkSet(scope, null); }
+    } catch (err) { c.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; }
+  }
 }
 
 function calFeedHTML(c, scope) {
   const info = c.info, mine = scope === 'player', f = (mine ? info.player : info.club) || { active: false };
-  const link = calLinkGet(scope), busy = c.busy ? ' disabled' : '';
+  const link = (c.links || {})[scope] || calLinkGet(scope), busy = c.busy ? ' disabled' : '';
   const head = mine ? 'My calendar' : 'Club calendar';
   const what = mine ? 'Your league matches, the events you play in, and the game nights you said In or Maybe to.' : 'Every game night, event and league match in the club.';
   let body;
@@ -52,7 +67,8 @@ function calFeedHTML(c, scope) {
   else if (f.active && link) body = `<div class="invite"><input readonly value="${esc(link)}" aria-label="${head} link" id="cal-${scope}"></div>
     <div class="btns cal-btns"><button type="button" class="btn btn-ink" data-cal="copy" data-scope="${scope}">Copy link</button><a class="btn btn-soft" href="${esc(calWebcal(link))}">Open in my calendar app</a></div>
     <div class="btns cal-btns"><button type="button" class="btn btn-soft" data-cal="reset-ask" data-scope="${scope}"${busy}>Reset link</button><button type="button" class="btn btn-soft" data-cal="off" data-scope="${scope}"${busy}>Turn off</button></div>`;
-  else if (f.active) body = `<p class="note">A link was made, but not on this phone (or this phone forgot it). Make a new one to see it here. The old link stops working.</p>
+  else if (f.active && f.canShow) body = c.error ? `<div class="btns cal-btns"><button type="button" class="btn btn-soft" data-cal="show" data-scope="${scope}"${busy}>Show the link</button></div>` : `<p class="note" role="status">Getting the link…</p>`;
+  else if (f.active) body = `<p class="note">${info.keyed ? 'This link was made the older way, so it cannot be shown again and this phone has no copy. Make a new link to see it here whenever you open this screen. The old link stops working.' : 'Links cannot be shown again on this server right now, and this phone has no copy of this one. Make a new link to see it here once. The old link stops working.'}</p>
     <div class="btns cal-btns"><button type="button" class="btn btn-soft" data-cal="reset" data-scope="${scope}"${busy}>Make a new link</button><button type="button" class="btn btn-soft" data-cal="off" data-scope="${scope}"${busy}>Turn off</button></div>`;
   else body = `<button type="button" class="btn btn-blue block" data-cal="make" data-scope="${scope}"${busy}>Make ${mine ? 'my' : 'the club'} calendar link</button>`;
   return `<section class="cal-sec" aria-labelledby="cal-h-${scope}"><h3 id="cal-h-${scope}" class="h-sub">${head}</h3><p class="note">${what}</p>${body}</section>`;
@@ -91,7 +107,7 @@ async function calRun(fn, done) {
   const c = clubSheet;
   if (!c || c.view !== 'calendar' || c.busy) return;
   c.busy = true; c.error = ''; c.msg = ''; c.armed = null; renderClub();
-  try { await fn(); calInfoMemo = null; c.info = await calInfo(); c.msg = done || ''; if (done) announce(done); }
+  try { await fn(); calInfoMemo = null; c.info = await calInfo(); await calFetchLinks(c); c.msg = done || ''; if (done) announce(done); }
   catch (err) { c.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; announce(c.error); }
   c.busy = false;
   if (clubSheet === c) renderClub();
@@ -103,14 +119,15 @@ function calAct(act, ds) {
   const c = clubSheet;
   if (!c || c.view !== 'calendar') return;
   const scope = ds.scope === 'club' ? 'club' : 'player', action = scope === 'club' ? 'cal-club' : 'cal-player';
-  if (act === 'copy') { const t = calLinkGet(scope); if (t) copyText(t); return; }
+  if (act === 'copy') { const t = (c.links || {})[scope] || calLinkGet(scope); if (t) copyText(t); return; }
+  if (act === 'show') { calRun(async () => { c.links = c.links || {}; delete c.links[scope]; }, ''); return; }
   if (act === 'reset-ask') { c.armed = scope; renderClub(); return; }
   if (act === 'reset-no') { c.armed = null; renderClub(); return; }
   if (act === 'make' || act === 'reset') {
-    calRun(async () => { const d = await calCall({ action, op: act }); if (d.token) calLinkSet(scope, d.path); }, act === 'reset' ? 'New link made. The old one no longer works.' : 'Link made.');
+    calRun(async () => { const d = await calCall({ action, op: act }); c.links = c.links || {}; delete c.links[scope]; if (d.token && d.shownOnce) calLinkSet(scope, d.path); else if (d.token) { c.links[scope] = location.origin + d.path; calLinkSet(scope, null); } else calLinkSet(scope, null); }, act === 'reset' ? 'New link made. The old one no longer works.' : 'Link made.');
     return;
   }
-  if (act === 'off') { calRun(async () => { await calCall({ action, op: 'off' }); calLinkSet(scope, null); }, 'Turned off. The link no longer works.'); return; }
+  if (act === 'off') { calRun(async () => { await calCall({ action, op: 'off' }); calLinkSet(scope, null); if (c.links) delete c.links[scope]; }, 'Turned off. The link no longer works.'); return; }
   if (act === 'zone') {
     const z = ($('#cal-zone') || {}).value || '';
     calRun(() => calCall({ action: 'cal-zone', timeZone: z }), 'Time zone saved.');

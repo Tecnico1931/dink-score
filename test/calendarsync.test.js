@@ -105,7 +105,22 @@ test('the Calendar screen: each state offers the right buttons, and a link is on
   m.calLinkSet('player', null);
   h = m.calHTML(c(info({ player: { active: true } })));
   assert.ok(!/value="https/.test(h));
-  assert.match(h, /not on this phone/);
+  assert.match(h, /cannot be shown again/);
+  h = m.calHTML(c(info({ keyed: true, player: { active: true, canShow: false } })));
+  assert.match(h, /made the older way/);
+  assert.match(h, /data-cal="reset" data-scope="player"/);
+  // a keyed feed: the link is shown (and copyable) every time the screen opens, with nothing said about seeing it once
+  h = m.calHTML(c(info({ keyed: true, player: { active: true, canShow: true } }), { links: { player: ORIGIN + '/cal/K'.padEnd(38, 'x') + '.ics' } }));
+  assert.match(h, /value="https:\/\/dinkscore\.example\/cal\/Kxxx/);
+  for (const a of ['copy', 'reset-ask', 'off']) assert.match(h, new RegExp(`data-cal="${a}" data-scope="player"`));
+  assert.ok(!/not on this phone|only once|can't see it again|cannot be shown/i.test(h));
+  h = m.calHTML(c(info({ keyed: true, player: { active: true, canShow: true } })));
+  assert.match(h, /Getting the link/);
+  h = m.calHTML(c(info({ keyed: true, player: { active: true, canShow: true } }), { error: 'Offline' }));
+  assert.match(h, /data-cal="show" data-scope="player"/);
+  h = m.calHTML(c(info({ keyed: true, canOrganize: true, club: { active: true, canShow: true } }), { links: { club: ORIGIN + '/cal/Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.ics' } }));
+  assert.match(h, /id="cal-club"/);
+  assert.match(h, /data-cal="reset-ask" data-scope="club"/);
   h = build({ myName: () => null }).calHTML(c(info({ player: null })));
   assert.match(h, /Choose my name/);
   h = m.calHTML(c(null, { error: 'Nope' }));
