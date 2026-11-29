@@ -130,3 +130,45 @@ test('a feed never holds more than 600 events', async () => {
   const nights = Array.from({ length: 700 }, (_, i) => night('x' + i, { starts_at: NOW + (i + 1) * 3600e3 }));
   assert.equal((await parsed({ nights })).events.length, 600);
 });
+
+const PLACES = new Map([
+  ['loc-aaaaaaaaaaaa', { display: 'Riverside Courts, 1 Main St; Unit 2, Springfield', lat: 40.5, lng: -74.25 }],
+  ['loc-bbbbbbbbbbbb', { display: 'Old Gym, 9 Elm Rd', lat: null, lng: null }]
+]);
+const unfold = t => t.replace(/\r\n /g, '');
+
+test('events and league fixtures get LOCATION (escaped) and GEO from their saved place; unplaced ones get neither', async () => {
+  const ev = event(); ev.locationId = 'loc-aaaaaaaaaaaa';
+  const typed = event(); typed.id = 'E2'; typed.name = 'Typed place'; typed.place = 'Back Yard, 3 Oak Ln';
+  const plain = event(); plain.id = 'E3'; plain.name = 'Nowhere';
+  const L = league({ locationId: 'loc-bbbbbbbbbbbb' });
+  L.weeks[0].locationId = 'loc-aaaaaaaaaaaa'; // one week elsewhere
+  const data = { nights: [], rsvps: {}, events: [ev, typed, plain].map(data => ({ data, deleted_at: null })), leagues: [{ data: L, deleted_at: null }], places: PLACES };
+  const text = await feed(data), flat = unfold(text), p = parseIcs(text);
+  const loc = n => p.events.find(e => e.summary === n).location;
+  assert.equal(loc('Spring open'), 'Riverside Courts, 1 Main St; Unit 2, Springfield');
+  assert.ok(flat.includes('LOCATION:Riverside Courts\\, 1 Main St\\; Unit 2\\, Springfield'));
+  assert.equal(loc('Typed place'), 'Back Yard, 3 Oak Ln');
+  assert.equal(loc('Nowhere'), '');
+  const fx = p.events.filter(e => e.summary.startsWith('Thursday league:'));
+  assert.ok(fx.some(e => e.location.startsWith('Riverside Courts') && / · Court \d$/.test(e.location)), 'week 1 uses its own place plus the court');
+  assert.ok(fx.some(e => e.location.startsWith('Old Gym, 9 Elm Rd')), 'other weeks use the league place');
+  const geos = flat.match(/^GEO:.*$/gm) || [];
+  assert.ok(geos.length > 0 && geos.every(g => g === 'GEO:40.500000;-74.250000'), 'only the place with coordinates has GEO');
+  const withPlace = p.events.filter(e => e.location.startsWith('Riverside Courts')).length;
+  assert.equal(geos.length, withPlace, 'one GEO per item at that place, none for the others');
+});
+
+test('an archived or missing place still shows on a past event: the id resolves from the full list, an unknown id falls back to nothing', async () => {
+  const ev = event(); ev.locationId = 'loc-cccccccccccc'; ev.status = 'done';
+  const t = await feed({ nights: [], rsvps: {}, events: [{ data: ev, deleted_at: null }], leagues: [], places: PLACES });
+  assert.equal(parseIcs(t).events[0].location, '');
+});
+
+test('a long address folds at 75 octets and unfolds to the same LOCATION', async () => {
+  const display = 'Riverside Racquet & Pickleball Complex, 12345 Very Long Boulevard Name, Springfield Township, Example County';
+  const ev = event(); ev.locationId = 'loc-dddddddddddd';
+  const t = await feed({ nights: [], rsvps: {}, events: [{ data: ev, deleted_at: null }], leagues: [], places: new Map([['loc-dddddddddddd', { display, lat: 1, lng: 2 }]]) });
+  assert.ok(/LOCATION:[^\r]*\r\n /.test(t), 'the long line was folded');
+  assert.equal(parseIcs(t).events[0].location, display);
+});

@@ -184,7 +184,7 @@ export async function serveCalendar(req, res) {
   const text = await feedText({
     name: player ? `${label} at ${f.name}` : f.name, description: 'Game nights, events and league fixtures from Dink Score. Read-only: changes made in your calendar app are not sent back.',
     salt: salted.salt, zone: f.time_zone || 'UTC', origin: safeOrigin(req), scope: { player }, now,
-    data: { nights: placed, rsvps: Object.fromEntries(rsvps.map(r => [r.night_id, r.status])), events, leagues }
+    data: { nights: placed, places: info, rsvps: Object.fromEntries(rsvps.map(r => [r.night_id, r.status])), events, leagues }
   });
   const tag = tagOf(code + ':cal:' + f.scope, text);
   if (sameTag(req, tag)) return notModified(res, tag, CACHE);

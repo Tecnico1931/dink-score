@@ -4098,9 +4098,11 @@ function calAct(act, ds) {
 }
 
 // ---- Add to calendar, on a game night, a league match and an event ----
-const calNightItem = n => (n && n.status !== 'cancelled' && n.startsAt ? { kind: 'night', id: n.id, summary: n.title, location: n.location || '', description: [n.note, n.cap ? `Player limit: ${n.cap}` : ''].filter(Boolean).join('\n'), startMs: n.startsAt } : null);
-const calFixtureItem = (L, m) => (m && m.when && m.when.date && Array.isArray(m.teams) ? { kind: 'league', id: `${L.id}:${m.id}`, summary: `${L.name}: ${m.teams.map(t => (t || []).join(' & ')).join(' vs ')}`, location: m.when.court ? `Court ${m.when.court}` : '', description: 'League match', wall: { date: m.when.date, time: m.when.time || '' } } : null);
-const calEventItem = ev => (ev && ev.id ? { kind: 'event', id: ev.id, summary: ev.name, location: '', description: `${EV_FORMAT_NAME[ev.format] || 'Event'}, ${(ev.players || []).length} players`, dayMs: ev.createdAt || Date.now() } : null);
+// Where an item is, as the feed writes it: its saved place (or the text typed for it) and the place's coordinates when it has them.
+const calPlace = (id, text, extra) => { const l = locById(id); return { location: [l ? locLine(l) : text, extra].filter(Boolean).join(' · '), geo: l && l.lat != null && l.lng != null ? { lat: l.lat, lng: l.lng } : null }; };
+const calNightItem = n => (n && n.status !== 'cancelled' && n.startsAt ? { kind: 'night', id: n.id, summary: n.title, location: n.location || '', geo: calPlace(n.locationId).geo, description: [n.note, n.cap ? `Player limit: ${n.cap}` : ''].filter(Boolean).join('\n'), startMs: n.startsAt } : null);
+const calFixtureItem = (L, m) => (m && m.when && m.when.date && Array.isArray(m.teams) ? { kind: 'league', id: `${L.id}:${m.id}`, summary: `${L.name}: ${m.teams.map(t => (t || []).join(' & ')).join(' vs ')}`, ...calPlace((((L.weeks || []).find(w => (w.matches || []).includes(m))) || {}).locationId || L.locationId, L.place, m.when.court ? `Court ${m.when.court}` : ''), description: 'League match', wall: { date: m.when.date, time: m.when.time || '' } } : null);
+const calEventItem = ev => (ev && ev.id ? { kind: 'event', id: ev.id, summary: ev.name, ...calPlace(ev.locationId, ev.place), description: `${EV_FORMAT_NAME[ev.format] || 'Event'}, ${(ev.players || []).length} players`, dayMs: ev.createdAt || Date.now() } : null);
 
 function calAddHTML(item) {
   if (!item || !club || !API_OK) return '';
@@ -4124,7 +4126,7 @@ async function calResolve(item) {
   let info = { timeZone: calBrowserZone() || 'UTC', salt: 'local' };
   try { info = await calInfo(); } catch { /* offline: the phone's own zone and an id that is only this file's */ }
   const zone = info.timeZone || 'UTC', origin = location.origin;
-  const ev = { summary: item.summary, location: item.location || '', description: [item.description, `Open Dink Score: ${origin}/`].filter(Boolean).join('\n'), url: origin + '/', status: 'CONFIRMED', stamp: Date.now(), sequence: 0 };
+  const ev = { summary: item.summary, location: item.location || '', geo: item.geo || null, description: [item.description, `Open Dink Score: ${origin}/`].filter(Boolean).join('\n'), url: origin + '/', status: 'CONFIRMED', stamp: Date.now(), sequence: 0 };
   if (item.startMs) { ev.start = item.startMs; ev.end = item.startMs + 2 * 3600e3; }
   else if (item.wall && item.wall.time) { ev.start = m.wallToUtc(item.wall.date, item.wall.time, zone); ev.end = ev.start + 90 * 60e3; }
   else { ev.allDay = true; ev.start = item.wall ? item.wall.date : m.localDay(item.dayMs, zone); }

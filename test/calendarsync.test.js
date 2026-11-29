@@ -12,6 +12,7 @@ const src = readFileSync(new URL('../src/app/calendar-sync.js', import.meta.url)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SALT = '0123456789abcdef', ORIGIN = 'https://dinkscore.example';
 
+const PLACES = [{ id: 'loc-aaaaaaaaaaaa', name: 'Riverside', address: '1 Main St', lat: 40.5, lng: -74.25 }, { id: 'loc-bbbbbbbbbbbb', name: 'Old Gym', address: '', lat: null, lng: null, archived: true }];
 const build = (over = {}) => {
   const mem = {};
   const g = Object.assign({
@@ -19,6 +20,7 @@ const build = (over = {}) => {
     myName: () => 'Ana', myToken: () => 'tok', adminCreds: () => ({}), EV_FORMAT_NAME: { roundrobin: 'Round robin' },
     store: { get: (k, d) => (k in mem ? mem[k] : d), set: (k, v) => { mem[k] = v; } },
     api: async () => ({ timeZone: 'America/New_York', timeZoneSet: true, salt: SALT, canOrganize: false, club: { active: false }, player: { active: false } }),
+    locById: id => PLACES.find(l => l.id === id) || null, locLine: l => (l.address ? l.name + ', ' + l.address : l.name),
     location: { origin: ORIGIN }, clubSheet: null, __ics: ICS
   }, over);
   const keys = Object.keys(g);
@@ -93,6 +95,29 @@ test('a league match is a wall clock until the club\'s zone says when; an event 
   assert.equal(e.ev.description.split('\n')[0], 'Round robin, 4 players');
   const off = build({ api: async () => { throw new Error('offline'); } });
   assert.ok((await off.calResolve(fx)).ev.uid.endsWith('@dink-score'), 'offline still makes a file');
+});
+
+test('Add to calendar carries the place and its coordinates into the event, the Google and Outlook links and the file', async () => {
+  const m = build();
+  const L = { id: 'L1', name: 'Thursday league', locationId: 'loc-bbbbbbbbbbbb', weeks: [] };
+  const mt = { id: 'w1d0m1', teams: [['Ana'], ['Ben']], when: { date: '2026-05-07', time: '18:30', court: 2 } };
+  L.weeks = [{ n: 1, locationId: 'loc-aaaaaaaaaaaa', matches: [mt] }];
+  const { m: mod, ev } = await m.calResolve(m.calFixtureItem(L, mt));
+  assert.equal(ev.location, 'Riverside, 1 Main St · Court 2');
+  assert.deepEqual(ev.geo, { lat: 40.5, lng: -74.25 });
+  assert.equal(new URL(mod.googleUrl(ev)).searchParams.get('location'), ev.location);
+  assert.equal(new URL(mod.outlookUrl(ev)).searchParams.get('location'), ev.location);
+  const file = mod.buildCalendar({ name: 'x', events: [ev], refresh: false });
+  assert.ok(file.replace(/\r\n /g, '').includes('GEO:40.500000;-74.250000'));
+  assert.ok(parseIcs(file).events[0].location.endsWith('Court 2'));
+  const plain = await m.calResolve(m.calEventItem({ id: 'E1', name: 'Spring open', players: [], createdAt: 1 }));
+  assert.equal(plain.ev.location, ''); assert.equal(plain.ev.geo, null);
+  const typed = await m.calResolve(m.calEventItem({ id: 'E2', name: 'Typed', players: [], place: 'Back Yard, 3 Oak Ln', createdAt: 1 }));
+  assert.equal(typed.ev.location, 'Back Yard, 3 Oak Ln');
+  const arch = await m.calResolve(m.calEventItem({ id: 'E3', name: 'Archived', players: [], locationId: 'loc-bbbbbbbbbbbb', createdAt: 1 }));
+  assert.equal(arch.ev.location, 'Old Gym', 'an archived place still shows');
+  const night = await m.calResolve(m.calNightItem({ id: 'n1', title: 'Open play', startsAt: 1e12, status: 'open', location: 'Riverside, 1 Main St', locationId: 'loc-aaaaaaaaaaaa' }));
+  assert.deepEqual(night.ev.geo, { lat: 40.5, lng: -74.25 });
 });
 
 test('the Calendar screen: each state offers the right buttons, and a link is only ever shown on the phone that made it', () => {
