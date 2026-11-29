@@ -39,6 +39,8 @@ function renderGnTab({ nights = [], org = false, hasPin = true } = {}) {
     announce() {},
     adminCreds: () => ({}),
     api: async () => ({}),
+    calAddHTML: () => '', // the Add to calendar menu (src/app/calendar-sync.js) is tested on its own
+    calNightItem: () => null,
     $: () => null,
     skel: () => ''
   };

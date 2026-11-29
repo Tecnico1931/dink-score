@@ -303,6 +303,7 @@ export default handler(async (req, res) => {
     const mine = games.filter(r => ((r.data && r.data.teams) || []).flat().some(n => nameKey(n) === k));
     if (body.action === 'export') {
       const ledger = await loadLedger(sql, code, k);
+      const [feed] = await sql`SELECT created_at FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`; // the link itself is never stored, only whether one exists
       return send(res, 200, {
         format: 'dink-score-player-export', version: 1, exportedAt: new Date().toISOString(), club: { name: club.name },
         player: row ? { name: row.name, linkedToPhone: true, avatar: row.avatar || null, paddles: row.paddles || null, rewardsPublic: !!row.rewards_public, duprSelfReported: duprFrom(row.dupr_rating),
@@ -314,6 +315,7 @@ export default handler(async (req, res) => {
         rewardsItems: (await loadItems(sql, code, k)).map(i => ({ item: i.id, slot: i.slot, worn: i.worn, ...(i.slot === 'pet' ? { shiny: i.shiny, shinyOwned: i.shinyOwned, adoptedAt: new Date(i.at).toISOString() } : {}) })),
         rewardsLedger: ledger.map(e => ({ id: e.id, kind: e.kind, amount: e.amount, reason: e.reason, day: e.day, streak: e.streak, at: new Date(e.at).toISOString() })),
         rewardsActivity: activityFrom(ledger, Infinity).entries,
+        calendarFeed: feed ? { active: true, createdAt: new Date(feed.created_at).toISOString() } : { active: false },
         gameNights: nightRsvps.map(r => ({ id: r.id, title: r.title, startsAt: Number(r.starts_at), location: r.location || '', nightStatus: r.night_status, rsvp: r.status, updatedAt: new Date(r.updated_at).toISOString() }))
       });
     }
@@ -372,6 +374,7 @@ export default handler(async (req, res) => {
     ops.push(sql`DELETE FROM reward_ledger WHERE club = ${code} AND name_key = ${k}`);
     ops.push(sql`DELETE FROM reward_items WHERE club = ${code} AND name_key = ${k}`);
     ops.push(sql`DELETE FROM push_subs WHERE club = ${code} AND name_key = ${k}`);
+    ops.push(sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`);
     ops.push(sql`UPDATE organizer_devices SET name_key = NULL WHERE club = ${code} AND name_key = ${k}`); // the unlocked phone stays unlocked, just unnamed
     ops.push(sql`DELETE FROM approval_requests WHERE club = ${code} AND name_key = ${k}`);
     if (!row && !touched) throw fail(404, 'No player has that name in this club.');
@@ -413,6 +416,7 @@ export default handler(async (req, res) => {
     if (was && was.role === 'organizer' && actor.by === 'organizer') throw fail(403, 'Only the phone that created the club, or the organizer PIN, can release an organizer.');
     const rows = await sql`UPDATE roster SET claim_hash = NULL, role = NULL, dupr_rating = NULL, dupr_set_at = NULL WHERE club = ${code} AND name_key = ${k} AND claim_hash IS NOT NULL RETURNING name`;
     if (!rows.length) throw fail(404, 'That name isn\'t linked to a phone.');
+    await sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`; // a released name's calendar link ends with the phone link
     await audit(sql, code, actor, 'release', rows[0].name, was && was.role ? { hadRole: was.role } : null);
     return send(res, 200, { ok: true });
   }

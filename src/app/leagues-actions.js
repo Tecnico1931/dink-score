@@ -29,8 +29,8 @@ function lgCreate() {
     showToast(f.kind === 'ladder' ? 'Ladder started' : 'League started', false);
   }).catch(err => { if (err.status === 403) forgetPin(); f.busy = false; f.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; }).finally(() => { f.busy = false; renderLeagues(true); });
 }
-const lgSavePlan = () => { const s = lgScreen, p = s.plan; lgRun({ action: 'league-schedule', id: s.league.id, week: p.n, date: p.date, time: p.time, courts: p.courts === '' ? undefined : +p.courts }, 'Week saved').then(d => { if (!d && lgScreen === s && s.plan === p) { p.error = s.error; s.error = ''; renderLeagues(true); } }); };
-const lgSaveMove = () => { const s = lgScreen, r = s.rs; lgRun({ action: 'league-reschedule', id: s.league.id, matchId: r.m, date: r.date, time: r.time, court: r.court === '' ? null : +r.court }, 'Match moved').then(d => { if (!d && lgScreen === s && s.rs === r) { r.error = s.error; s.error = ''; renderLeagues(true); } }); };
+const lgSavePlan = () => { const s = lgScreen, p = s.plan; lgRun({ action: 'league-schedule', tz: calBrowserZone(), id: s.league.id, week: p.n, date: p.date, time: p.time, courts: p.courts === '' ? undefined : +p.courts }, 'Week saved').then(d => { if (!d && lgScreen === s && s.plan === p) { p.error = s.error; s.error = ''; renderLeagues(true); } }); };
+const lgSaveMove = () => { const s = lgScreen, r = s.rs; lgRun({ action: 'league-reschedule', tz: calBrowserZone(), id: s.league.id, matchId: r.m, date: r.date, time: r.time, court: r.court === '' ? null : +r.court }, 'Match moved').then(d => { if (!d && lgScreen === s && s.rs === r) { r.error = s.error; s.error = ''; renderLeagues(true); } }); };
 const lgScores = e => { const sc = e.s.map(v => parseInt(v, 10)); return sc.some(v => !Number.isFinite(v) || v < 0 || v > 99) ? 'Enter both scores, from 0 to 99.' : sc[0] === sc[1] ? "Scores can't be tied. Pickleball games need a winner." : sc; };
 async function lgSaveEntry() {
   const s = lgScreen, e = s.entry, L = s.league, sc = lgScores(e);

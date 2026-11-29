@@ -1628,6 +1628,21 @@ html.dsp-lock #app, html.dsp-lock #tabs { display: none; } /* the app behind the
 .gn-rsvp button { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .gn-rsvp button:active { transform: scale(.985); }
 .gn-rsvp button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+/* Calendar sync: the Add to calendar menu on a night, match or event, and the Calendar screen. 44px targets throughout. */
+.cal-add { margin-top: 4px; }
+.cal-add summary { list-style: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; color: var(--accent-text); font-weight: 700; font-size: 14px; cursor: pointer; }
+.cal-add summary::-webkit-details-marker { display: none; }
+.cal-add summary::after { content: '\25BE'; margin-left: 6px; }
+.cal-add[open] summary::after { content: '\25B4'; }
+.cal-add-menu { display: grid; gap: 8px; margin: 2px 0 6px; }
+.cal-opt { min-height: 44px; justify-content: center; }
+.cal-sec { margin: 18px 0; }
+.cal-btns { margin-top: 8px; }
+.cal-btns .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.cal-how { border-top: 1px solid var(--line); }
+.cal-how summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.cal-how ol { margin: 0 0 6px; padding-left: 22px; }
+.cal-how li { margin: 4px 0; line-height: 1.4; }
 .gn-rsvp button[aria-disabled="true"] { opacity: .6; }
 .gn-cnt { font-family: var(--display); font-weight: 800; font-stretch: 75%; font-variant-numeric: tabular-nums; font-size: 16px; line-height: 1; }
 .gn-counts-row { display: flex; gap: 14px; font-size: 14px; color: var(--muted); }
@@ -2866,6 +2881,7 @@ function youHTML(c) {
     <div class="you-list">${person}
       ${Rewards.youRowHTML()}
       ${canNotify ? youRow('data-act="notify-open"', '🔔', 'Notifications', "Alerts when you're up or a game night is coming") : ''}
+      ${club ? youRow('data-cal="open"', '📅', 'Calendar', 'Game nights and matches in Google, Outlook or Apple Calendar') : ''}
       ${youRow('data-act="settings-open"', '🎨', 'Display and sound', `${esc(DisplayPrefs.paletteInfo(display.palette).name)} · ${esc({ auto: 'matches phone', light: 'light', dark: 'dark' }[display.theme] || 'matches phone')}, sunlight, court scores`)}
       ${club ? youRow('data-act="club-watch"', '⌚', 'Apple Watch', 'Link a watch and score from your wrist') : ''}
       ${youRow('data-act="acct-open"', '🔑', 'Account and passkey', acctIn() ? `Signed in as ${esc(acct.account.name)}` : 'Optional: sign in on other phones')}
@@ -2903,6 +2919,7 @@ function clubHomeHTML(c) {
       <div class="club-rows">
         ${clubRow('data-act="club-board"', '🏟️', 'Open play court board', 'Who is on court and up next')}
         ${clubRow('data-act="club-games"', '📡', 'Games going on', 'Live scores from other courts')}
+        ${clubRow('data-cal="open"', '📅', 'Calendar', 'Events and matches in your calendar app')}
         ${clubRow('data-act="club-mine"', '📊', 'My games across clubs', 'Your record and ratings in every club')}
         ${clubRow('data-cl="open"', '🤝', 'Linked clubs', 'One leaderboard with a friendly club')}
         ${clubRow('data-act="pk-open"', '🏓', 'Pickup session', 'Play with people outside the club')}
@@ -2965,6 +2982,8 @@ function renderClub() {
     body = whoamiHTML(c);
   } else if (c.view === 'devices' && club && odCanOrg()) {
     body = odHTML(c);
+  } else if (c.view === 'calendar' && club) {
+    body = calHTML(c);
   } else if (c.view === 'links' && club) {
     body = linksHTML(c);
   } else if (c.view === 'analytics' && club) {
@@ -3610,6 +3629,7 @@ function rulesView() {
     <div class="rule" id="rules-achievements"><h3>Achievements, challenges and seasons</h3><ul><li><b>Achievements:</b> one-time badges like Shutout, Heater (5 straight wins) and Giant killer. See them on your profile.</li><li><b>Weekly challenges:</b> three new goals every Monday, the same for everyone, shown on the home screen.</li><li><b>Seasons:</b> every three months (Winter, Spring, Summer, Fall) the season table starts fresh at 2.00. The top 3 with 5 or more games win a permanent trophy.</li><li><b>Rivalries:</b> your record against the people you play most, on your profile.</li><li>Only games sent from a club player's own phone (scored live or logged, for any players) count toward these.</li></ul></div>
     <div class="rule" id="rules-help"><h3>Settings, DUPR and tour</h3>
       <div class="rule-goto"><span><b>Display and sound</b> live in <b>You</b> (theme, sunlight, court scores).</span><button type="button" class="link" data-act="settings-open">Open display settings</button></div>
+      <div class="rule-goto" id="rules-calendar"><span><b>Calendar</b> sync puts game nights, events and your league matches in Google Calendar, Outlook, Apple Calendar or any calendar app that can subscribe to a link. It is one way: changes in your calendar app are not sent back.</span><button type="button" class="link" data-cal="open">Open Calendar</button></div>
       <div class="rule-goto" id="rules-dupr"><span><b>DUPR</b> linking and ratings live in <b>You</b>.</span><button type="button" class="link" data-act="dupr-open">Open Your DUPR</button></div>
       <div class="rule-goto"><span><b>New to Dink Score?</b> Take the quick tour of scoring and the leaderboard.</span><button type="button" class="link" data-tour="open">Show the tour</button></div></div>
     <div class="rule" id="rules-legal"><h3>Privacy, terms and security</h3><p>What the app stores and who handles it, the rules for using it, and how to report a security problem. These are drafts for review, not legal advice.</p><div class="rule-ext"><a href="/privacy" target="_blank" rel="noopener">Privacy note</a><a href="/terms" target="_blank" rel="noopener">Terms of use</a><a href="https://github.com/Tecnico1931/dink-score/security/policy" target="_blank" rel="noopener">Report a security problem</a></div></div>
@@ -5895,6 +5915,7 @@ function gnHomeHTML() {
     <div class="gn-head"><div><div class="gn-title">${esc(n.title)}</div><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
     ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
     ${gnRsvpBarHTML(n, false)}
+    ${calAddHTML(calNightItem(n))}
     <p class="note gn-preview">${esc(preview)}</p>
   </section>`;
 }
@@ -5910,6 +5931,7 @@ function gnTabHTML() {
       <div class="gn-head"><div class="gn-head-main"><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div><div class="gn-head-end"><button type="button" class="link gn-card-act" data-gn="open" aria-label="${actLabel}: ${esc(n.title)}">${actLabel}</button>${gnCapBadgeHTML(n)}</div></div>
       ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
       ${gnRsvpBarHTML(n, false)}
+      ${calAddHTML(calNightItem(n))}
       <p class="note gn-preview">${esc(preview)}</p>
     </article>`;
   }).join('');
@@ -6134,6 +6156,7 @@ function gnCardHTML(n, c, org, isPast) {
     <div class="gn-head"><div><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel && !isPast ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
     ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
     ${n.note ? `<p class="gn-note">${esc(n.note)}</p>` : ''}
+    ${open ? calAddHTML(calNightItem(n)) : ''}
     ${open ? gnRsvpBarHTML(n, c.busy) : `<div class="gn-counts-row"><span><b>${n.counts.in}</b> In</span><span><b>${n.counts.maybe}</b> Maybe</span><span><b>${n.counts.out}</b> Out</span></div>`}
     ${lists}${remMeta}${orgRow}
   </article>`;
@@ -7829,7 +7852,7 @@ function evDetailHTML(s) {
     <span class="note">${ev.partners === 'rotating' ? 'Partners rotate' : 'Fixed teams'} · ${ev.players.length} players · ${ev.courts} court${ev.courts === 1 ? '' : 's'} · to ${ev.target}, ${ev.scoring === 'rally' ? 'rally' : 'side-out'}, win by ${ev.winBy}</span>
     <span class="note">${esc(evProgress({ status: ev.status, champion: null, stage: ev.stage, round: (ev.rounds.find(r => r.status !== 'done') || ev.rounds[ev.rounds.length - 1] || { n: 1 }).n, roundsPlanned: ev.roundsPlanned }))}</span>
     ${ev.division || ev.seeding ? `<span class="note">${ev.division ? esc(ev.division.label) + ` (${ev.division.n} of ${ev.division.of}, by rating)` : ''}${ev.division && ev.seeding ? ' · ' : ''}${ev.seeding ? 'Seeded by Dink Rating' : ''}</span>` : ''}
-    <div class="ev-actions"><button class="btn btn-soft ev-small" data-ev="brackets">${ICON.bracket}Brackets</button></div></div>`);
+    <div class="ev-actions"><button class="btn btn-soft ev-small" data-ev="brackets">${ICON.bracket}Brackets</button></div>${live ? calAddHTML(calEventItem(ev)) : ''}</div>`);
   if (ev.status === 'done' && ev.champion) out.push(`<div class="ev-champ" role="status">${BK.logoHTML(ev, ev.champion, true) || '<span class="ball"></span>'}<div><small>${ev.knockout ? 'Champions' : ev.partners === 'fixed' ? 'Top team' : 'Top player'}</small><b>${esc(BK.teamName(ev, ev.champion))}</b></div></div>`);
   if (org) out.push(evRosterHTML(s));
   // Now playing
@@ -8386,8 +8409,9 @@ function lgMatchHTML(s, L, m, org) {
       + (!done && own ? `<button class="link" data-lg="resched" ${id}>Move</button><button class="link" data-lg="forfeit" ${id}>Forfeit</button>` : '')
       + (done && org && !busy ? (m.forfeit ? (own ? `<button class="link" data-lg="forfeit-undo" ${id}>Undo forfeit</button>` : '') : `<button class="link" data-lg="fix" ${id}>Fix score</button>`) : '');
   const slot = !done ? lgSlot(m.when || {}).map(t => `<span class="tag">${esc(t)}</span>`).join('') : '';
+  const addCal = !done && L.status === 'live' ? calAddHTML(calFixtureItem(L, m)) : '';
   return `<li class="game ev-game${done ? ' done' : ''}"><div class="lines">${line(0)}${line(1)}</div>
-    <div class="meta">${L.divisions.length > 1 ? `<span class="tag">${esc(L.divisions[m.division].label)}</span>` : ''}${slot}${m.forfeit ? '<span class="tag">Forfeit</span>' : done ? '<span class="tag">Final</span>' : ''}</div>${actions ? `<div class="ev-actions">${actions}</div>` : ''}${entry ? lgScoreForm(entry, m.teams, 'entry', entry.fix ? 'Save the fix' : 'Save score') : ''}${rs ? lgMoveForm(rs) : ''}${ff ? lgForfeitChoice(m) : ''}</li>`;
+    <div class="meta">${L.divisions.length > 1 ? `<span class="tag">${esc(L.divisions[m.division].label)}</span>` : ''}${slot}${m.forfeit ? '<span class="tag">Forfeit</span>' : done ? '<span class="tag">Final</span>' : ''}</div>${actions ? `<div class="ev-actions">${actions}</div>` : ''}${addCal}${entry ? lgScoreForm(entry, m.teams, 'entry', entry.fix ? 'Save the fix' : 'Save score') : ''}${rs ? lgMoveForm(rs) : ''}${ff ? lgForfeitChoice(m) : ''}</li>`;
 }
 // The playoffs of a finished league: for an organizer a start card (how many per division), then the bracket as rounds, a match each, entered like a season match.
 function lgPoMatchHTML(s, L, m, org) {
@@ -8577,8 +8601,8 @@ function lgCreate() {
     showToast(f.kind === 'ladder' ? 'Ladder started' : 'League started', false);
   }).catch(err => { if (err.status === 403) forgetPin(); f.busy = false; f.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; }).finally(() => { f.busy = false; renderLeagues(true); });
 }
-const lgSavePlan = () => { const s = lgScreen, p = s.plan; lgRun({ action: 'league-schedule', id: s.league.id, week: p.n, date: p.date, time: p.time, courts: p.courts === '' ? undefined : +p.courts }, 'Week saved').then(d => { if (!d && lgScreen === s && s.plan === p) { p.error = s.error; s.error = ''; renderLeagues(true); } }); };
-const lgSaveMove = () => { const s = lgScreen, r = s.rs; lgRun({ action: 'league-reschedule', id: s.league.id, matchId: r.m, date: r.date, time: r.time, court: r.court === '' ? null : +r.court }, 'Match moved').then(d => { if (!d && lgScreen === s && s.rs === r) { r.error = s.error; s.error = ''; renderLeagues(true); } }); };
+const lgSavePlan = () => { const s = lgScreen, p = s.plan; lgRun({ action: 'league-schedule', tz: calBrowserZone(), id: s.league.id, week: p.n, date: p.date, time: p.time, courts: p.courts === '' ? undefined : +p.courts }, 'Week saved').then(d => { if (!d && lgScreen === s && s.plan === p) { p.error = s.error; s.error = ''; renderLeagues(true); } }); };
+const lgSaveMove = () => { const s = lgScreen, r = s.rs; lgRun({ action: 'league-reschedule', tz: calBrowserZone(), id: s.league.id, matchId: r.m, date: r.date, time: r.time, court: r.court === '' ? null : +r.court }, 'Match moved').then(d => { if (!d && lgScreen === s && s.rs === r) { r.error = s.error; s.error = ''; renderLeagues(true); } }); };
 const lgScores = e => { const sc = e.s.map(v => parseInt(v, 10)); return sc.some(v => !Number.isFinite(v) || v < 0 || v > 99) ? 'Enter both scores, from 0 to 99.' : sc[0] === sc[1] ? "Scores can't be tied. Pickleball games need a winner." : sc; };
 async function lgSaveEntry() {
   const s = lgScreen, e = s.entry, L = s.league, sc = lgScores(e);
@@ -8939,6 +8963,7 @@ document.addEventListener('click', e => {
     }
     renderClub(); return;
   }
+  if (ds.cal) { calAct(ds.cal, ds); return; }
   if (ds.gn) { gnAct(ds.gn, ds); return; }
   if (ds.od) { if (ds.od === 'open') odOpen(); else odAct(ds.od, ds); return; }
   if (ds.cl) { if (ds.cl === 'open') clOpen(el); else clAct(ds.cl, ds); return; }

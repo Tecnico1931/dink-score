@@ -30,6 +30,7 @@ import { notify, vapidFromEnv, leagueWeekMessages, leagueMovedMessages, leagueRe
 import * as L from './_league.js';
 import * as W from './_leagueweeks.js';
 import * as PO from './_leagueplayoffs.js';
+import { rememberZone } from './_calendarfeeds.js';
 
 export const LEAGUE_ACTIONS = ['league-create', 'league-result', 'league-correct', 'league-results-by', 'league-end', 'league-next-season', 'league-share', 'league-share-new', 'league-share-off', 'league-delete',
   'league-challenge', 'league-answer', 'league-schedule', 'league-reschedule', 'league-forfeit', 'league-notify', 'league-playoffs-start', 'league-playoffs-fix'];
@@ -152,6 +153,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
     if (game) await correctGame(sql, club, code, Object.assign(game, { startedAt: game.endedAt }), body, 'playoff score corrected');
     return { body: { league: present(league) } };
   }
+  if (action === 'league-schedule' || action === 'league-reschedule') await rememberZone(sql, code, body.tz); // times are typed in the organizer's zone
   if (action === 'league-schedule') {
     const { league } = await mutate(sql, code, id, lg => fix(() => W.setWeekPlan(lg, body.week, body, now)));
     return { body: { league: present(league) } };

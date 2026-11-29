@@ -126,6 +126,11 @@ export function renameWrites(sql, code, plan, extra = []) {
     if (merge) writes.push(sql`UPDATE reward_items SET name_key = ${toKey}, worn = false, shiny = false WHERE club = ${code} AND name_key = ${fromKey}`);
     else writes.push(sql`UPDATE reward_items SET name_key = ${toKey} WHERE club = ${code} AND name_key = ${fromKey}`);
   }
+  if (fromKey !== toKey) {
+    // A player's calendar link follows a rename; a merge keeps the kept name's own link and ends the other.
+    writes.push(sql`DELETE FROM calendar_feeds f WHERE f.club = ${code} AND f.scope = ${'p:' + fromKey} AND (${!!merge} OR EXISTS (SELECT 1 FROM calendar_feeds t WHERE t.club = f.club AND t.scope = ${'p:' + toKey}))`);
+    writes.push(sql`UPDATE calendar_feeds SET scope = ${'p:' + toKey} WHERE club = ${code} AND scope = ${'p:' + fromKey}`);
+  }
   writes.push(sql`DELETE FROM approval_requests WHERE club = ${code} AND name_key IN (${fromKey}, ${toKey})`); // short-lived: the asker just asks again for the new name
   writes.push(...dropRatings(sql, code)); // stored ratings carry names: rebuilt from the renamed games on the next read
   return writes.concat(extra);

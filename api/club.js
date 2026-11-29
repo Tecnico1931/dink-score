@@ -20,7 +20,10 @@
 // POST /api/club {code, action: 'link-invite'|'link-preview'|'link-accept'|'link-leave', ...} -> link with a friendly club's leaderboard; GET ...&links=1[&link=<id>&mode=] (see _clublinks.js)
 // GET  /api/club?code=ABC123&nights=1 -> upcoming & recent game nights with RSVPs + pushEnabled (see _gamenights.js)
 // POST /api/club {code, action: 'night-create'|'night-edit'|'night-cancel'|'night-delete'|'night-rsvp'|'night-remind', ...} -> game nights (see _gamenights.js)
+// GET  /cal/<token>.ics (rewritten to /api/club?cal=1&token=<token>) -> the club's or a player's read-only iCalendar feed; the token is the only credential (see _calendarfeeds.js)
+// POST /api/club {code, action: 'cal-info'|'cal-zone'|'cal-club'|'cal-player', ...} -> calendar sync: the club's time zone, the club feed (organizers) and a player's own feed (see _calendarfeeds.js)
 import { manageResults } from './_resultsadmin.js';
+import { CAL_ACTIONS, calendarAction, serveCalendar } from './_calendarfeeds.js';
 import { analyticsRoute } from './_analytics.js';
 import { DEVICE_ACTIONS, deviceAction, issueFor } from './_devices.js';
 import { SEASON_ACTIONS, seasonAction, loadCuts } from './_seasons.js';
@@ -60,6 +63,11 @@ export default handler(async (req, res) => {
   if (req.method === 'POST') {
     const body = await readBody(req);
     if (String(body.action || '').startsWith('results-')) return manageResults(req, res, body);
+    if (CAL_ACTIONS.includes(body.action)) {
+      const club = await requireClub(cleanCode(body.code), req);
+      const out = await calendarAction(sql, club, body, req);
+      return send(res, out.status || 200, out.body);
+    }
     if (NIGHT_ACTIONS.includes(body.action)) {
       const club = await requireClub(cleanCode(body.code), req);
       const out = await nightAction(sql, club, body, req);
@@ -128,7 +136,7 @@ export default handler(async (req, res) => {
       if (body.action !== 'export' && who.by === 'organizer') throw fail(403, 'Only the club creator or the organizer PIN can delete the club.');
       const code = club.code;
       if (body.action === 'export') {
-        const [games, roster, events, leagues, nights, nightRsvps, trail, gameTrail, reactions, seasons, clubLinks, phones] = await Promise.all([
+        const [games, roster, events, leagues, nights, nightRsvps, trail, gameTrail, reactions, seasons, clubLinks, calFeeds, [zoneRow], phones] = await Promise.all([
           sql`SELECT data, deleted_at, rally_log FROM games WHERE club = ${code} ORDER BY ended_at DESC`,
           sql`SELECT name, claim_hash IS NOT NULL AS claimed, avatar, dupr_rating, role, blocked_at FROM roster WHERE club = ${code} ORDER BY lower(name)`,
           sql`SELECT id, data, status, created_at, updated_at, deleted_at FROM events WHERE club = ${code} ORDER BY created_at`,
@@ -140,6 +148,8 @@ export default handler(async (req, res) => {
           sql`SELECT game_id, name, reaction, created_at FROM game_reactions WHERE club = ${code} ORDER BY created_at ASC, name_key ASC`,
           loadCuts(sql, code),
           sql`SELECT l.accepted_at, o.name FROM club_links l JOIN clubs o ON o.code = CASE WHEN l.club_a = ${code} THEN l.club_b ELSE l.club_a END WHERE (l.club_a = ${code} OR l.club_b = ${code}) AND l.club_b IS NOT NULL ORDER BY l.accepted_at`,
+          sql`SELECT scope, created_at FROM calendar_feeds WHERE club = ${code} ORDER BY created_at`,
+          sql`SELECT time_zone FROM clubs WHERE code = ${code}`,
           sql`SELECT d.created_at, d.last_used_at, r.name FROM organizer_devices d LEFT JOIN roster r ON r.club = d.club AND r.name_key = d.name_key WHERE d.club = ${code} ORDER BY d.created_at`
         ]);
         // Not exported: the PIN and phone tokens, public bracket tokens, and DUPR links and IDs (those stay out of every club export).
@@ -163,6 +173,8 @@ export default handler(async (req, res) => {
           games: games.map(r => ({ ...r.data, deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null, ...(r.rally_log ? { rallyLog: r.rally_log } : {}) })),
           // Seasons an organizer ended early: when, and the name of the season that began. The default quarters aren't stored.
           seasons: seasons.map(c => ({ startsAt: new Date(c.at).toISOString(), name: c.name })),
+          // Calendar sync: the club's time zone and whether the club feed and how many player feeds exist. Never the links (only hashes are stored).
+          calendar: { timeZone: (zoneRow && zoneRow.time_zone) || null, clubFeed: calFeeds.some(f => f.scope === 'club'), playerFeeds: calFeeds.filter(f => f.scope !== 'club').length },
           // Phones unlocked for organizer actions: the linked player, when unlocked and last used. Never ids or keys.
           organizerPhones: phones.map(p => ({ player: p.name || null, unlockedAt: new Date(p.created_at).toISOString(), lastUsedAt: new Date(p.last_used_at).toISOString() })),
           // Clubs whose leaderboard this one is linked to (their names and when it began; never their codes).
@@ -271,6 +283,7 @@ export default handler(async (req, res) => {
   if (req.method !== 'GET') throw fail(405, 'Method not allowed.');
   const url = new URL(req.url, 'http://x');
   if (url.searchParams.get('results') === 'list') return manageResults(req, res, null);
+  if (url.searchParams.get('cal') === '1') return serveCalendar(req, res); // /cal/<token>.ics: the token is the only credential, no club code
   const club = await requireClub(cleanCode(url.searchParams.get('code')), req);
   const code = club.code;
   if (url.searchParams.get('analytics')) {

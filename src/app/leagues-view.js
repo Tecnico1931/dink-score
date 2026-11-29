@@ -121,8 +121,9 @@ function lgMatchHTML(s, L, m, org) {
       + (!done && own ? `<button class="link" data-lg="resched" ${id}>Move</button><button class="link" data-lg="forfeit" ${id}>Forfeit</button>` : '')
       + (done && org && !busy ? (m.forfeit ? (own ? `<button class="link" data-lg="forfeit-undo" ${id}>Undo forfeit</button>` : '') : `<button class="link" data-lg="fix" ${id}>Fix score</button>`) : '');
   const slot = !done ? lgSlot(m.when || {}).map(t => `<span class="tag">${esc(t)}</span>`).join('') : '';
+  const addCal = !done && L.status === 'live' ? calAddHTML(calFixtureItem(L, m)) : '';
   return `<li class="game ev-game${done ? ' done' : ''}"><div class="lines">${line(0)}${line(1)}</div>
-    <div class="meta">${L.divisions.length > 1 ? `<span class="tag">${esc(L.divisions[m.division].label)}</span>` : ''}${slot}${m.forfeit ? '<span class="tag">Forfeit</span>' : done ? '<span class="tag">Final</span>' : ''}</div>${actions ? `<div class="ev-actions">${actions}</div>` : ''}${entry ? lgScoreForm(entry, m.teams, 'entry', entry.fix ? 'Save the fix' : 'Save score') : ''}${rs ? lgMoveForm(rs) : ''}${ff ? lgForfeitChoice(m) : ''}</li>`;
+    <div class="meta">${L.divisions.length > 1 ? `<span class="tag">${esc(L.divisions[m.division].label)}</span>` : ''}${slot}${m.forfeit ? '<span class="tag">Forfeit</span>' : done ? '<span class="tag">Final</span>' : ''}</div>${actions ? `<div class="ev-actions">${actions}</div>` : ''}${addCal}${entry ? lgScoreForm(entry, m.teams, 'entry', entry.fix ? 'Save the fix' : 'Save score') : ''}${rs ? lgMoveForm(rs) : ''}${ff ? lgForfeitChoice(m) : ''}</li>`;
 }
 // The playoffs of a finished league: for an organizer a start card (how many per division), then the bracket as rounds, a match each, entered like a season match.
 function lgPoMatchHTML(s, L, m, org) {
