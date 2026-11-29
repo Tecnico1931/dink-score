@@ -27,7 +27,7 @@ import { ratingMap } from './_seeding.js';
 import { recordGame, correctGame, addToRoster } from './_gamesave.js';
 import { replyTagged } from './_sync.js';
 import { newShareToken } from './_share.js';
-import { resolveLocationId } from './_locations.js';
+import { resolveLocationId, cleanPlaceText } from './_locations.js';
 import { audit, organizerActor } from './_audit.js';
 import { notify, vapidFromEnv, leagueWeekMessages, leagueMovedMessages, leagueResultMessages } from './_push.js';
 import * as L from './_league.js';
@@ -65,7 +65,7 @@ export async function leagueGet(sql, club, req, res, params) {
   const id = params.get('league');
   if (id) return replyTagged(req, res, code + ':league:' + id, { league: present(await readOne(sql, code, id)) });
   const rows = await sql`SELECT data FROM leagues WHERE club = ${code} AND deleted_at IS NULL ORDER BY updated_at DESC, id LIMIT ${MAX_LEAGUES}`;
-  return replyTagged(req, res, code + ':leagues', { leagues: rows.map(r => Object.assign(L.summary(r.data), { locationId: r.data.locationId || null })) });
+  return replyTagged(req, res, code + ':leagues', { leagues: rows.map(r => Object.assign(L.summary(r.data), { locationId: r.data.locationId || null, place: r.data.place || '' })) });
 }
 
 // The league as the app shows it, with the playoff bracket (slots named) once there is one.
@@ -125,6 +125,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
     const made = fix(() => (input.kind === 'ladder' ? L.createLadder(input, ratings, now, rand) : L.createLeague(input, ratings, now, rand)));
     const locationId = await resolveLocationId(sql, code, input.locationId); // not given: the club's default place; null: none
     if (locationId) made.locationId = locationId;
+    else if (input.place != null && cleanPlaceText(input.place)) made.place = cleanPlaceText(input.place); // typed, not saved to the club's places
     await sql`INSERT INTO leagues (club, id, data, status) VALUES (${code}, ${made.id}, ${JSON.stringify(made)}::jsonb, ${made.status})`;
     await addToRoster(sql, code, made.entries.flat());
     return { status: 201, body: { league: present(made) } };

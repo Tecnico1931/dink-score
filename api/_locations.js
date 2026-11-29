@@ -26,6 +26,9 @@ const line = (v, max, what) => {
   return s;
 };
 
+// A place that was typed for one event or league and not saved to the club's list: one tidy line, "Name, address" (<= 160 characters).
+export const cleanPlaceText = v => line(v, MAX_LOCATION_ADDRESS, 'The place');
+
 // The ids of a saved place are made by the server: 'loc-' and 12 hex characters.
 export const cleanLocationId = v => { const s = String(v == null ? '' : v).trim(); return /^loc-[0-9a-f]{12}$/.test(s) ? s : ''; };
 

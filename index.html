@@ -1450,6 +1450,9 @@ button.dupr-btn { font-size: 12px; font-weight: 700; color: var(--ink); backgrou
 .imp-warn { color: var(--muted); }
 .imp-sum { margin: 0; font-size: 15px; display: flex; flex-direction: column; gap: 4px; }
 .imp-check { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+.loc-new { margin: 2px 0 6px; }
+.imp-check.loc-save { min-height: 44px; gap: 12px; }
+.imp-check.loc-save input { width: 44px; height: 44px; margin: 0 -8px 0 -10px; flex: none; }
 .push-cats { border: 0; margin: 4px 0 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .push-cat { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; padding: 6px 0; font-size: 15px; }
 .push-cat input { width: 22px; height: 22px; flex: none; margin: 2px 0 0; }
@@ -1669,7 +1672,10 @@ html.dsp-lock #app, html.dsp-lock #tabs { display: none; } /* the app behind the
 .gn-rsvp button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 /* Calendar sync: the Add to calendar menu on a night, match or event, and the Calendar screen. 44px targets throughout. */
 .cal-add { margin-top: 4px; }
-.cal-add summary { list-style: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; color: var(--accent-text); font-weight: 700; font-size: 14px; cursor: pointer; }
+.cal-add summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface-2); color: var(--ink); font-weight: 700; font-size: 14px; cursor: pointer; }
+.cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; }
+.cal-entry { min-height: 44px; padding: 8px 16px; font-size: 15px; }
+.cal-hint { margin: 0; flex: 1 1 200px; }
 .cal-add summary::-webkit-details-marker { display: none; }
 .cal-add summary::after { content: '\25BE'; margin-left: 6px; }
 .cal-add[open] summary::after { content: '\25B4'; }
@@ -3971,6 +3977,7 @@ async function calInfo() {
 
 async function calOpen() {
   if (!club) { showToast('Join a club first, then its game nights and matches can go in your calendar.', false); return; }
+  try { if (!calHintSeen()) { store.set('pb.calHint', true); render(); } } catch { /* the hint just shows again */ }
   clubSheet = { view: 'calendar', info: null, error: '', msg: '', busy: false, armed: null, links: {} };
   renderClub();
   const hd = $('#club-h'); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); }
@@ -4093,7 +4100,14 @@ function calAddHTML(item) {
   calItems.set(key, item);
   calLoad().catch(() => {});
   const b = (a, label) => `<button type="button" class="btn btn-soft cal-opt" data-cal="${a}" data-key="${esc(key)}">${label}</button>`;
-  return `<details class="cal-add"><summary>Add to calendar<span class="vh">: ${esc(item.summary)}</span></summary><div class="cal-add-menu" role="group" aria-label="Add ${esc(item.summary)} to a calendar">${b('google', 'Google Calendar')}${b('outlook', 'Outlook')}${b('ics', 'Download a file (Apple, Outlook app)')}</div></details>`;
+  return `<details class="cal-add"><summary class="cal-sum"><span aria-hidden="true">📅</span> Add to calendar<span class="vh">: ${esc(item.summary)}</span></summary><div class="cal-add-menu" role="group" aria-label="Add ${esc(item.summary)} to a calendar">${b('google', 'Google Calendar')}${b('outlook', 'Outlook')}${b('ics', 'Download a file (Apple, Outlook app)')}<button type="button" class="btn btn-soft cal-opt" data-cal="open">Keep every game night and match in my calendar</button></div></details>`;
+}
+
+// The way to the Calendar screen from the Events tab: a button with an icon and a label, and a one-line hint until it was used once.
+const calHintSeen = () => { try { return !!store.get('pb.calHint', false); } catch { return true; } };
+function calEntryHTML() {
+  if (!club || !API_OK) return '';
+  return `<div class="cal-bar"><button type="button" class="btn btn-soft cal-entry" data-cal="open"><span aria-hidden="true">📅</span> Calendar</button>${calHintSeen() ? '' : '<p class="note cal-hint">Put game nights, events and your matches in Google, Outlook or Apple Calendar.</p>'}</div>`;
 }
 
 // The same event the feed has: same id, same times, same words. A league match is a wall clock until the club's zone says when.
@@ -6031,9 +6045,9 @@ function clubHomeHTML(c) {
     play: `<section class="club-group" aria-labelledby="club-sec-play">
       <h3 id="club-sec-play" class="club-sec">Play and events</h3>
       <div class="club-rows">
+        ${clubRow('data-cal="open"', '📅', 'Calendar', 'Put game nights, events and matches in your calendar app')}
         ${clubRow('data-act="club-board"', '🏟️', 'Open play court board', 'Who is on court and up next')}
         ${clubRow('data-act="club-games"', '📡', 'Games going on', 'Live scores from other courts')}
-        ${clubRow('data-cal="open"', '📅', 'Calendar', 'Events and matches in your calendar app')}
         ${clubRow('data-act="club-mine"', '📊', 'My games across clubs', 'Your record and ratings in every club')}
         ${clubRow('data-cl="open"', '🤝', 'Linked clubs', 'One leaderboard with a friendly club')}
         ${clubRow('data-act="pk-open"', '🏓', 'Pickup session', 'Play with people outside the club')}
@@ -6397,7 +6411,7 @@ function eventsTabView() {
   const evBody = evs === null ? skel(2, true) : evs.length ? evs.map(e => evTabCard(e, 'event', org)).join('') : `<p class="note">${picked ? 'No events at this location.' : 'No events yet. An organizer can run a round robin or a bracket.'}</p>`;
   const lgBody = lgs == null ? (loading ? skel(1, true) : '') : lgs.length ? lgs.map(e => evTabCard(e, 'league', org)).join('') : `<p class="note">${picked ? 'No leagues or ladders at this location.' : 'No leagues or ladders yet.'}</p>`;
   const allBtn = (act, label) => `<button type="button" class="link" ${act}>${label}</button>`;
-  return `${locFilterHTML()}${gnTabHTML()}${evTabStandingsHTML()}
+  return `${calEntryHTML()}${locFilterHTML()}${gnTabHTML()}${evTabStandingsHTML()}
     ${evTab.err ? `<p class="err" role="alert">${esc(evTab.err)}</p>` : ''}
     ${section('evt-h', 'Events', allBtn('data-ev="open-list"', 'All events'), org ? '<button type="button" class="btn btn-soft block" data-ev="tab-new">New event</button>' : '', evBody)}
     ${section('lgt-h', 'Leagues and ladders', allBtn('data-lg="open"', 'All leagues'), org ? '<button type="button" class="btn btn-soft block" data-lg="tab-new">New league</button>' : '', lgBody)}`;
@@ -8932,6 +8946,9 @@ function gnDefaultDraft(night) {
     time: `${gnPad2(d.getHours())}:${gnPad2(d.getMinutes())}`,
     location: night ? (night.locationText != null ? night.locationText : (night.location || '')) : '',
     locationId: night ? (night.locationId || null) : (locDefaultId() || null),
+    // An older night has only free text: it becomes the Name of a place (Address empty) when the organizer saves the edit.
+    ...(night && !night.locationId && night.location && night.location.length <= 60 ? { placeNew: true, placeName: night.location, location: '' } : {}),
+    placeSave: true,
     cap: night && night.cap != null ? String(night.cap) : '',
     note: night ? (night.note || '') : ''
   };
@@ -9139,10 +9156,13 @@ async function gnFormSave() {
   clubSheet.busy = true; clubSheet.error = ''; renderClub();
   try {
     const action = clubSheet.editing ? 'night-edit' : 'night-create';
+    const pl = await locEnsure(d); // a typed place: saved to the club's list, or kept as text on this night
+    if (!clubSheet || clubSheet.view !== 'night-form') return;
+    const details = String(d.location || '').trim(), where = pl.place ? [pl.place, details].filter(Boolean).join(' · ').slice(0, 160) : details;
     const payload = Object.assign({
       code: club.code, action,
       ...(clubSheet.editing ? { id: d.id } : {}),
-      night: { title, startsAt, location: String(d.location || '').trim(), locationId: d.locationId || null, note: String(d.note || '').trim(), cap },
+      night: { title, startsAt, location: where, locationId: pl.locationId || d.locationId || null, note: String(d.note || '').trim(), cap },
       ...(clubSheet.editing ? {} : { tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })() })
     }, adminCreds());
     const res = await api('club', { method: 'POST', body: JSON.stringify(payload) });
@@ -9269,8 +9289,8 @@ function gnSheetHTML(c) {
           <div><label class="lab" for="gn-date">Date</label><input id="gn-date" class="field-input" data-gn-in="date" type="date" required value="${esc(d.date)}"></div>
           <div><label class="lab" for="gn-time">Start time</label><input id="gn-time" class="field-input" data-gn-in="time" type="time" required value="${esc(d.time)}"></div>
         </div>
-        ${locPickHTML('night', d.locationId || '', 'Location')}
-        <label class="lab" for="gn-loc">${locList().length ? 'Courts or other details (optional)' : 'Location or courts (optional)'}</label>
+        ${locPickHTML('night', d.locationId || '', 'Location', null, d)}
+        <label class="lab" for="gn-loc">Courts or other details (optional)</label>
         <input id="gn-loc" class="field-input" data-gn-in="location" maxlength="80" autocomplete="off" placeholder="West Park, Courts 1–3" value="${esc(d.location)}">
         <label class="lab" for="gn-cap">Player limit (optional)</label>
         <span id="gn-cap-hint" class="note">Leave blank for no cap. Once full, others can still mark Maybe or Out.</span>
@@ -9368,19 +9388,49 @@ function locLineHTML(id, fallback, extra) {
   return `<span class="loc-line">${esc(locLine(l))}${extra ? ' \u00b7 ' + esc(extra) : ''}${/^https:\/\//.test(url) ? ` · <a class="loc-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>` : ''}</span>`;
 }
 // "Where" for a new item or one being changed: the club's active places, plus the one it already has. ctx says what the choice is for (see locPick).
-function locPickHTML(ctx, value, label, none) {
+// With a draft `f` (a create form, organizer only) the picker also offers "New place..." and a club with no places yet gets the Name and Address fields at once.
+const locOptText = l => l.name + (l.address ? ' \u2014 ' + l.address : '') + (l.archived ? ' (archived)' : '');
+const locNewOn = (f, list) => !!f && (f.placeNew || !(list || locList()).some(l => !l.archived));
+function locPickHTML(ctx, value, label, none, f) {
   const list = locList().filter(l => !l.archived || l.id === value);
-  if (!list.length) return '';
-  const id = 'loc-pick-' + ctx.replace(/[^a-z0-9]+/gi, '-');
-  return `<div class="field"><label class="lab" for="${id}">${esc(label || 'Location')}</label><select id="${id}" class="field-input loc-select" data-loc-pick="${esc(ctx)}"><option value="">${esc(none || 'No location')}</option>${list.map(l => `<option value="${esc(l.id)}"${l.id === value ? ' selected' : ''}>${esc(l.name)}${l.archived ? ' (archived)' : ''}</option>`).join('')}</select></div>`;
+  if (!list.length && !f) return '';
+  const id = 'loc-pick-' + ctx.replace(/[^a-z0-9]+/gi, '-'), isNew = locNewOn(f, list);
+  const pick = list.length ? `<div class="field"><label class="lab" for="${id}">${esc(label || 'Location')}</label><select id="${id}" class="field-input loc-select" data-loc-pick="${esc(ctx)}"><option value="">${esc(none || 'No location')}</option>${list.map(l => `<option value="${esc(l.id)}"${l.id === value && !isNew ? ' selected' : ''}>${esc(locOptText(l))}</option>`).join('')}${f ? `<option value="__new"${isNew ? ' selected' : ''}>+ New place\u2026</option>` : ''}</select></div>` : '';
+  return pick + (isNew ? locNewHTML(ctx, f) : '');
+}
+// A place typed on the spot: two fields (name, address) and whether to keep it in the club's list for next time.
+function locNewHTML(ctx, f) {
+  const id = 'loc-new-' + ctx.replace(/[^a-z0-9]+/gi, '-');
+  return `<div class="loc-new" role="group" aria-label="New place">
+    <div class="field"><label class="lab" for="${id}-name">Place name</label><input id="${id}-name" class="field-input" data-loc-new="placeName" data-loc-ctx="${esc(ctx)}" maxlength="60" autocomplete="off" placeholder="Riverside Courts" value="${esc(f.placeName || '')}"></div>
+    <div class="field"><label class="lab" for="${id}-address">Address (street, city)</label><input id="${id}-address" class="field-input" data-loc-new="placeAddress" data-loc-ctx="${esc(ctx)}" maxlength="160" autocomplete="off" placeholder="12 Park Road, Springfield" value="${esc(f.placeAddress || '')}"></div>
+    <div class="field"><label class="imp-check loc-save"><input type="checkbox" data-loc-new="placeSave" data-loc-ctx="${esc(ctx)}" ${f.placeSave === false ? '' : 'checked'}> Save to my club\u2019s locations</label><p class="note">Saved places are in the list next time and can be edited in the club sheet. Untick to use this place once.</p></div>
+  </div>`;
+}
+// The draft a create form keeps its place in.
+const locDraftFor = ctx => (ctx === 'night' ? clubSheet && clubSheet.draft : ctx === 'event-new' ? evScreen && evScreen.form : ctx === 'league-new' ? lgScreen && lgScreen.form : null) || null;
+const locRedraw = ctx => { if (ctx === 'night') renderClub(); else if (ctx === 'event-new') renderEvents(true); else renderLeagues(true); };
+const locPlaceText = (name, address) => (address ? name + ', ' + address : name);
+// Before a create form is sent: a typed place is saved to the club's list (when ticked) and becomes a locationId, otherwise it travels as text.
+// Returns { locationId } or { place }, or {} when nothing was typed. Throws a message to show on the form.
+async function locEnsure(f) {
+  if (!locNewOn(f)) return {};
+  const name = String(f.placeName || '').trim(), address = String(f.placeAddress || '').trim();
+  if (!name && !address) return {};
+  if (!name) throw new Error('Give the place a name, or clear the address.');
+  if (f.placeSave === false) return { place: locPlaceText(name, address) };
+  const res = await locCall({ action: 'location-add', location: { name, address } });
+  locStore(res.locations);
+  f.locationId = res.id; f.placeNew = false; f.placeName = f.placeAddress = ''; // a retry after a later failure must not add it twice
+  return { locationId: res.id };
 }
 // Just the place's name, for a card that is itself a button (a link cannot sit inside one).
-const locNameHTML = id => { const l = locById(id); return l ? `<span class="loc-line">${esc(l.name)}</span>` : ''; };
+const locNameHTML = (id, fallback) => { const l = locById(id); return l ? `<span class="loc-line">${esc(l.name)}</span>` : fallback ? `<span class="loc-line">${esc(fallback)}</span>` : ''; };
 // A game night's place on its card: the saved place (with its link), then whatever was typed beside it; an older night shows its typed text.
 const locNightHTML = n => (n.locationId || n.location ? `<div class="gn-loc">${locLineHTML(n.locationId, n.location, n.locationText)}</div>` : '');
 // The top of an event or league screen: where it is, with the link, and for an organizer the way to change it.
-function locDetailHTML(ctx, id, org) {
-  const line = locLineHTML(id), pick = org ? locPickHTML(ctx, id || '', 'Location') : '';
+function locDetailHTML(ctx, id, org, fallback) {
+  const line = locLineHTML(id, fallback), pick = org ? locPickHTML(ctx, id || '', 'Location') : '';
   return line || pick ? `<div class="ev-card loc-card">${line ? `<div class="loc-where"><b>Where</b>${line}</div>` : ''}${pick}</div>` : '';
 }
 // The Events view's filter; nothing when the club has no places.
@@ -9494,10 +9544,9 @@ function locAct(act, ds) {
 
 // ---- the pickers: a new game night, event or league, or changing one that exists ----
 async function locPick(ctx, value) {
+  const d = locDraftFor(ctx);
+  if (d) { d.placeNew = value === '__new'; d.locationId = d.placeNew || !value ? null : value; locRedraw(ctx); return; }
   const id = value || null;
-  if (ctx === 'night' && clubSheet && clubSheet.draft) { clubSheet.draft.locationId = id; return; }
-  if (ctx === 'event-new' && evScreen && evScreen.form) { evScreen.form.locationId = id; return; }
-  if (ctx === 'league-new' && lgScreen && lgScreen.form) { lgScreen.form.locationId = id; return; }
   if (ctx === 'event-set' && evScreen && evScreen.event) {
     const s = evScreen;
     try { const d = await evCall({ action: 'set-location', id: s.event.id, locationId: id }); if (evScreen === s) { s.event = d.event; s.error = ''; } evTab.at = 0; showToast('Location saved', false); announce('Location saved.'); }
@@ -9511,9 +9560,14 @@ async function locPick(ctx, value) {
     announce('Location saved.');
   }
 }
+document.addEventListener('input', e => {
+  const t = e.target, d = t && t.dataset && t.dataset.locNew && t.type !== 'checkbox' ? locDraftFor(t.dataset.locCtx) : null;
+  if (d) d[t.dataset.locNew] = t.value;
+});
 document.addEventListener('change', e => {
   const t = e.target;
   if (!t || !t.dataset) return;
+  if (t.dataset.locNew === 'placeSave') { const d = locDraftFor(t.dataset.locCtx); if (d) d.placeSave = t.checked; return; }
   if (t.dataset.locPick) { locPick(t.dataset.locPick, t.value); return; }
   if (t.hasAttribute('data-loc-filter')) { locFilter = t.value; render(); renderEvents(true); renderLeagues(true); const f = $('#loc-filter'); if (f) f.focus({ preventScroll: true }); }
 });
@@ -10831,7 +10885,7 @@ function evStepper(key, label, value, min, max) {
   return `<div class="field"><span class="lab" id="ev-l-${key}">${label}</span><div class="ev-step" role="group" aria-labelledby="ev-l-${key}"><button type="button" data-ev="step" data-k="${key}" data-d="-1" aria-label="Fewer" ${value <= min ? 'disabled' : ''}>−</button><b class="num" aria-live="polite">${value}</b><button type="button" data-ev="step" data-k="${key}" data-d="1" aria-label="More" ${value >= max ? 'disabled' : ''}>+</button></div></div>`;
 }
 const evItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(EV_FORMAT_NAME[e.format])}${e.partners === 'rotating' ? ', partners rotate' : ', fixed teams'} · ${e.players} players · ${e.courts} court${e.courts === 1 ? '' : 's'}</span><span class="note">${esc(evProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
+    <span class="note">${esc(EV_FORMAT_NAME[e.format])}${e.partners === 'rotating' ? ', partners rotate' : ', fixed teams'} · ${e.players} players · ${e.courts} court${e.courts === 1 ? '' : 's'}</span><span class="note">${esc(evProgress(e))}</span>${link ? locLineHTML(e.locationId, e.place) : locNameHTML(e.locationId, e.place)}`;
 const evProgress = e => e.status === 'done' ? (e.champion ? `Won by ${e.champion.join(' & ')}` : 'Finished')
   : e.stage === 'knockout' ? 'Knockout under way' : `Round ${Math.max(1, e.round)} of ${e.roundsPlanned}`;
 
@@ -10882,7 +10936,7 @@ function evNewHTML(s) {
     <div class="field"><span class="lab">Format</span><div class="seg ev-seg2" role="group">${EV_FORMATS.map(([v, l]) => `<button type="button" data-ev="set" data-k="format" data-v="${v}" aria-pressed="${f.format === v}">${l}</button>`).join('')}</div><p class="note">${esc(EV_FORMAT_NOTE[f.format])}</p></div>
     ${elim ? '' : `<div class="field"><span class="lab">Partners</span>${evSeg('partners', [['rotating', 'Rotate every round'], ['fixed', 'Fixed teams']], f.partners)}</div>`}
     ${imp && imp.usesTeams ? '' : `<div class="field"><span class="lab">${rotating ? 'Who plays with whom' : 'Forming teams'}</span>${evSeg('rotation', rotLabels, f.rotation)}<p class="note">${esc(EV_ROT_NOTE[(rotating ? 'rotating-' : 'fixed-') + f.rotation])}</p></div>`}
-    ${locPickHTML('event-new', f.locationId || '', 'Location')}
+    ${locPickHTML('event-new', f.locationId || '', 'Location', null, f)}
     ${evStepper('courts', 'Courts', f.courts, 1, 8)}
     ${rotating ? evStepper('rounds', 'Rounds', rounds, 1, 30) : ''}
     ${f.format === 'pool_knockout' ? evStepper('advance', 'Teams in the knockout', Math.min(f.advance, maxAdv), 2, maxAdv) : ''}
@@ -11100,7 +11154,7 @@ function evDetailHTML(s) {
     <span class="note">${esc(evProgress({ status: ev.status, champion: null, stage: ev.stage, round: (ev.rounds.find(r => r.status !== 'done') || ev.rounds[ev.rounds.length - 1] || { n: 1 }).n, roundsPlanned: ev.roundsPlanned }))}</span>
     ${ev.division || ev.seeding ? `<span class="note">${ev.division ? esc(ev.division.label) + ` (${ev.division.n} of ${ev.division.of}, by rating)` : ''}${ev.division && ev.seeding ? ' · ' : ''}${ev.seeding ? 'Seeded by Dink Rating' : ''}</span>` : ''}
     <div class="ev-actions"><button class="btn btn-soft ev-small" data-ev="brackets">${ICON.bracket}Brackets</button></div>${live ? calAddHTML(calEventItem(ev)) : ''}</div>`);
-  out.push(locDetailHTML('event-set', ev.locationId, org));
+  out.push(locDetailHTML('event-set', ev.locationId, org, ev.place));
   if (ev.status === 'done' && ev.champion) out.push(`<div class="ev-champ" role="status">${BK.logoHTML(ev, ev.champion, true) || '<span class="ball"></span>'}<div><small>${ev.knockout ? 'Champions' : ev.partners === 'fixed' ? 'Top team' : 'Top player'}</small><b>${esc(BK.teamName(ev, ev.champion))}</b></div></div>`);
   if (org) out.push(evRosterHTML(s));
   // Now playing
@@ -11358,6 +11412,9 @@ async function evCreate() {
   if (!imp && f.divisions && (rotating || f.rotation !== 'manual')) body.event.divisions = f.divisions; // the server reads the ratings itself (balanced teams and seeds too), never from this phone
   f.busy = true; f.error = ''; renderEvents(true);
   try {
+    const pl = await locEnsure(f); // a typed place: saved to the club's list, or sent as text
+    body.event.locationId = pl.locationId || f.locationId || null;
+    if (pl.place) body.event.place = pl.place;
     const data = await evCall(body);
     for (const ev of (data.events && data.events.length ? data.events : [data.event])) {
       if (ev && ev.id) inboxAck('event', ev.id, Inbox.eventFp(ev));
@@ -11594,7 +11651,7 @@ setInterval(() => { if (lgScreen && lgScreen.view === 'detail' && !document.hidd
 
 function lgHTML() {
   const s = lgScreen, L = s.league;
-  const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize()) : '';
+  const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize(), L.place) : '';
   const body = where + (s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s));
   const title = s.view === 'new' ? 'New league or ladder' : s.view === 'detail' ? (L ? L.name : 'League') : 'Leagues and ladders';
   return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="lg-h"><div class="ev-wrap">
@@ -11603,7 +11660,7 @@ function lgHTML() {
 const lgProgress = e => e.kind === 'ladder' ? `${e.results} result${e.results === 1 ? '' : 's'} this season${e.top ? ` · top: ${lgName(e.top)}` : ''}`
   : e.status === 'done' ? `Season finished${e.champions && e.champions[0] ? ` · ${e.champions.map(c => c ? lgName(c) : '').filter(Boolean).join(', ')}` : ''}` : `${e.played} of ${e.matches} matches played`;
 const lgItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.kind === 'ladder' ? 'Ladder' : e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
+    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>${link ? locLineHTML(e.locationId, e.place) : locNameHTML(e.locationId, e.place)}`;
 function lgListHTML(s) {
   const org = canOrganize();
   const make = org ? '<button class="btn btn-ink block" data-lg="new">New league or ladder</button>' : `<div class="org-card"><p>${esc(club.hasPin ? 'Starting leagues and ladders needs the organizer PIN.' : 'Only the phone that created the club can start leagues and ladders.')}</p></div>`;
@@ -11623,7 +11680,7 @@ function lgNewHTML(s) {
   return `<form class="ev-card" data-lg-form="create" novalidate>
     <div class="field"><span class="lab">Kind</span>${seg('kind', [['league', 'League'], ['ladder', 'Ladder']])}<p class="note">${ladder ? 'Players challenge someone a few places above them. Win and you take their place; lose and nothing changes.' : 'Everyone in a division plays everyone, a match or two each week, and the table decides the season. The top of each division moves up next season.'}</p></div>
     <div class="field"><label class="lab" for="lg-name">Name</label><input id="lg-name" class="field-input" data-lg-input="name" maxlength="40" autocomplete="off" placeholder="Tuesday league, Club ladder…" value="${esc(f.name)}"></div>
-    ${locPickHTML('league-new', f.locationId || '', 'Location')}
+    ${locPickHTML('league-new', f.locationId || '', 'Location', null, f)}
     <div class="field"><label class="lab" for="lg-season">Season (optional)</label><input id="lg-season" class="field-input" data-lg-input="season" maxlength="40" autocomplete="off" placeholder="Autumn 1" value="${esc(f.season)}"></div>
     <div class="field"><span class="lab">Who plays</span>${seg('mode', [['doubles', 'Doubles teams'], ['singles', 'Singles']])}<p class="note">${singles ? 'Each player is on their own.' : 'Teams are paired strongest with weakest by Dink Rating, so they come out even.'}</p></div>
     ${ladder ? evStepper('jump', 'Challenge up to this many places above', f.jump, 1, 10).replaceAll('data-ev="step"', 'data-lg="step"')
@@ -11842,7 +11899,11 @@ function lgCreate() {
   if (f.kind === 'ladder') Object.assign(league, { jump: f.jump, decayDays: f.decayDays });
   else Object.assign(league, { divisions: f.divisions, legs: f.legs, move: f.divisions > 1 ? Math.min(f.move, lgMaxMove(units, f.divisions)) : 0, tiebreak: f.tiebreak.slice() });
   f.busy = true; f.error = ''; renderLeagues(true);
-  lgCall({ action: 'league-create', league }).then(d => {
+  locEnsure(f).then(pl => {
+    league.locationId = pl.locationId || f.locationId || null;
+    if (pl.place) league.place = pl.place;
+    return lgCall({ action: 'league-create', league });
+  }).then(d => {
     if (lgScreen !== s) return;
     s.view = 'detail'; s.id = d.league.id; s.league = d.league; s.loading = false; s.ch = null; s.form = null; s.error = '';
     showToast(f.kind === 'ladder' ? 'Ladder started' : 'League started', false);

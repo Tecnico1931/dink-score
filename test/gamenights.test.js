@@ -38,7 +38,7 @@ test('cleanNightInput: refuses missing title, past dates on create, too-far date
   for (const badCap of [0, 1, 129, 4.5, 'abc']) {
     assert.throws(() => cleanNightInput({ title: 'Bad cap', startsAt: NOW + 3600_000, cap: badCap }, { now: NOW }), e => e.status === 400, String(badCap));
   }
-  assert.throws(() => cleanNightInput({ title: 'Long loc', startsAt: NOW + 3600_000, location: 'x'.repeat(81) }, { now: NOW }), e => e.status === 400);
+  assert.throws(() => cleanNightInput({ title: 'Long loc', startsAt: NOW + 3600_000, location: 'x'.repeat(161) }, { now: NOW }), e => e.status === 400);
   assert.throws(() => cleanNightInput({ title: 'Long note', startsAt: NOW + 3600_000, note: 'x'.repeat(301) }, { now: NOW }), e => e.status === 400);
 });
 

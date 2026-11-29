@@ -62,6 +62,7 @@ function renderEventsTab({ org = false, leagues = [], events = [] } = {}) {
     gnTabHTML: () => '<section class="ev-sec">gn</section>',
     evTabStandingsHTML: () => '',
     locKeep: () => true,
+    calEntryHTML: () => '<div class="cal-bar"><button data-cal="open">Calendar</button></div>',
     locFilterHTML: () => '',
     locFilter: '',
     esc
@@ -95,6 +96,13 @@ test('eventsTabView: shows New league button for organizers only, matching New e
   const memberHtml = renderEventsTab({ org: false, leagues: [] });
   assert.doesNotMatch(memberHtml, /data-lg="tab-new"/);
   assert.doesNotMatch(memberHtml, />New league<\/button>/);
+});
+
+test('eventsTabView: the Calendar button leads the Events tab for organizers and members alike', () => {
+  for (const org of [true, false]) {
+    const html = renderEventsTab({ org, leagues: [] });
+    assert.ok(html.trimStart().startsWith('<div class="cal-bar"><button data-cal="open">Calendar</button>'), `org=${org}`);
+  }
 });
 
 test('lgAct: tab-new opens the new league form from the Events tab and back returns to the tab with focus', () => {

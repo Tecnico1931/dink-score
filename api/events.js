@@ -28,7 +28,7 @@ import { leagueGet, leagueAction, LEAGUE_ACTIONS } from './_leagues.js';
 import { newShareToken } from './_share.js';
 import { notify, roundMessages } from './_push.js';
 import { replyTagged } from './_sync.js';
-import { resolveLocationId } from './_locations.js';
+import { resolveLocationId, cleanPlaceText } from './_locations.js';
 import { audit, organizerActor } from './_audit.js';
 import { fetchSheetCsv, sheetCsvUrl } from './_gsheet.js';
 import { refreshRatings, ratingsFor } from './_rating_store.js';
@@ -48,7 +48,7 @@ function summary(row) {
   const e = row.data;
   const current = e.rounds.find(r => r.status !== 'done') || e.rounds[e.rounds.length - 1]; // for fixed teams every round exists from the start
   return { id: e.id, name: e.name, format: e.format, partners: e.partners, status: e.status, players: e.players.length, courts: e.courts,
-    locationId: e.locationId || null, round: current ? current.n : 0, roundsPlanned: e.roundsPlanned, stage: e.stage, division: e.division || null, champion: e.champion || null, createdAt: e.createdAt, updatedAt: e.updatedAt };
+    locationId: e.locationId || null, place: e.place || '', round: current ? current.n : 0, roundsPlanned: e.roundsPlanned, stage: e.stage, division: e.division || null, champion: e.champion || null, createdAt: e.createdAt, updatedAt: e.updatedAt };
 }
 
 // Reads an event, lets fn change it, and saves it only if nobody else saved first (the version number); otherwise
@@ -107,7 +107,8 @@ export default handler(async (req, res) => {
       input.ratings = ratingMap(stored, (Array.isArray(input.players) ? input.players : []).map(cleanName).filter(Boolean));
     }
     const locationId = await resolveLocationId(sql, code, input ? input.locationId : undefined); // not given: the club's default place; null: none
-    const place = ev => { if (locationId) ev.locationId = locationId; return ev; };
+    const placeText = locationId || !input || input.place == null ? '' : cleanPlaceText(input.place); // typed, not saved to the club's places
+    const place = ev => { if (locationId) ev.locationId = locationId; else if (placeText) ev.place = placeText; return ev; };
     if (input && input.divisions) {
       const made = divisionInputs(input, input.ratings, now).map((d, i) => {
         try { return place(createEvent(d, now + i)); } catch (e) { throw fail(e.status || 400, `${d.division.label}: ${e.message}`); }

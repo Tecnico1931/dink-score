@@ -42,6 +42,9 @@ function gnDefaultDraft(night) {
     time: `${gnPad2(d.getHours())}:${gnPad2(d.getMinutes())}`,
     location: night ? (night.locationText != null ? night.locationText : (night.location || '')) : '',
     locationId: night ? (night.locationId || null) : (locDefaultId() || null),
+    // An older night has only free text: it becomes the Name of a place (Address empty) when the organizer saves the edit.
+    ...(night && !night.locationId && night.location && night.location.length <= 60 ? { placeNew: true, placeName: night.location, location: '' } : {}),
+    placeSave: true,
     cap: night && night.cap != null ? String(night.cap) : '',
     note: night ? (night.note || '') : ''
   };
@@ -249,10 +252,13 @@ async function gnFormSave() {
   clubSheet.busy = true; clubSheet.error = ''; renderClub();
   try {
     const action = clubSheet.editing ? 'night-edit' : 'night-create';
+    const pl = await locEnsure(d); // a typed place: saved to the club's list, or kept as text on this night
+    if (!clubSheet || clubSheet.view !== 'night-form') return;
+    const details = String(d.location || '').trim(), where = pl.place ? [pl.place, details].filter(Boolean).join(' · ').slice(0, 160) : details;
     const payload = Object.assign({
       code: club.code, action,
       ...(clubSheet.editing ? { id: d.id } : {}),
-      night: { title, startsAt, location: String(d.location || '').trim(), locationId: d.locationId || null, note: String(d.note || '').trim(), cap },
+      night: { title, startsAt, location: where, locationId: pl.locationId || d.locationId || null, note: String(d.note || '').trim(), cap },
       ...(clubSheet.editing ? {} : { tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })() })
     }, adminCreds());
     const res = await api('club', { method: 'POST', body: JSON.stringify(payload) });
@@ -379,8 +385,8 @@ function gnSheetHTML(c) {
           <div><label class="lab" for="gn-date">Date</label><input id="gn-date" class="field-input" data-gn-in="date" type="date" required value="${esc(d.date)}"></div>
           <div><label class="lab" for="gn-time">Start time</label><input id="gn-time" class="field-input" data-gn-in="time" type="time" required value="${esc(d.time)}"></div>
         </div>
-        ${locPickHTML('night', d.locationId || '', 'Location')}
-        <label class="lab" for="gn-loc">${locList().length ? 'Courts or other details (optional)' : 'Location or courts (optional)'}</label>
+        ${locPickHTML('night', d.locationId || '', 'Location', null, d)}
+        <label class="lab" for="gn-loc">Courts or other details (optional)</label>
         <input id="gn-loc" class="field-input" data-gn-in="location" maxlength="80" autocomplete="off" placeholder="West Park, Courts 1–3" value="${esc(d.location)}">
         <label class="lab" for="gn-cap">Player limit (optional)</label>
         <span id="gn-cap-hint" class="note">Leave blank for no cap. Once full, others can still mark Maybe or Out.</span>

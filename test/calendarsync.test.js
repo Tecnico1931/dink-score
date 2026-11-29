@@ -15,14 +15,14 @@ const SALT = '0123456789abcdef', ORIGIN = 'https://dinkscore.example';
 const build = (over = {}) => {
   const mem = {};
   const g = Object.assign({
-    club: { code: 'K7P2QX', name: 'Preview Club' }, API_OK: true, esc, skel: n => `<i class="skel">${n}</i>`, $: () => null, announce() {}, showToast() {}, renderClub() {}, copyText() {},
+    club: { code: 'K7P2QX', name: 'Preview Club' }, API_OK: true, esc, skel: n => `<i class="skel">${n}</i>`, $: () => null, announce() {}, showToast() {}, render() {}, renderClub() {}, copyText() {},
     myName: () => 'Ana', myToken: () => 'tok', adminCreds: () => ({}), EV_FORMAT_NAME: { roundrobin: 'Round robin' },
     store: { get: (k, d) => (k in mem ? mem[k] : d), set: (k, v) => { mem[k] = v; } },
     api: async () => ({ timeZone: 'America/New_York', timeZoneSet: true, salt: SALT, canOrganize: false, club: { active: false }, player: { active: false } }),
     location: { origin: ORIGIN }, clubSheet: null, __ics: ICS
   }, over);
   const keys = Object.keys(g);
-  return new Function(...keys, `${src}\ncalMod = __ics; return { calHTML, calAddHTML, calResolve, calItems, calNightItem, calFixtureItem, calEventItem, calLinkSet, calLinkGet };`)(...keys.map(k => g[k]));
+  return new Function(...keys, `${src}\ncalMod = __ics; return { calOpen, calEntryHTML, calHTML, calAddHTML, calResolve, calItems, calNightItem, calFixtureItem, calEventItem, calLinkSet, calLinkGet };`)(...keys.map(k => g[k]));
 };
 
 const info = (o = {}) => ({ timeZone: 'America/New_York', salt: SALT, canOrganize: false, club: { active: false }, player: { active: false }, ...o });
@@ -30,7 +30,7 @@ const info = (o = {}) => ({ timeZone: 'America/New_York', salt: SALT, canOrganiz
 test('Add to calendar: one menu with Google, Outlook and a file; the title is escaped; nothing without a club', () => {
   const m = build();
   const html = m.calAddHTML(m.calNightItem({ id: 'n1', title: 'Tom & Jerry <b>night</b>', startsAt: Date.UTC(2026, 4, 3, 18, 30), status: 'open' }));
-  assert.match(html, /<details class="cal-add"><summary>Add to calendar/);
+  assert.match(html, /<details class="cal-add"><summary class="cal-sum"><span aria-hidden="true">📅<\/span> Add to calendar/);
   for (const a of ['google', 'outlook', 'ics']) assert.match(html, new RegExp(`data-cal="${a}" data-key="night:n1"`));
   assert.ok(!html.includes('<b>night</b>') && html.includes('Tom &amp; Jerry &lt;b&gt;night&lt;/b&gt;'));
   assert.ok(m.calItems.has('night:n1'));
@@ -38,6 +38,24 @@ test('Add to calendar: one menu with Google, Outlook and a file; the title is es
   assert.equal(m.calNightItem({ id: 'n2', title: 'x', startsAt: 1, status: 'cancelled' }), null, 'a cancelled night has no menu');
   assert.equal(build({ club: null }).calAddHTML({ kind: 'night', id: 'n1', summary: 'x', startMs: 1 }), '');
   assert.equal(m.calFixtureItem({ id: 'L', name: 'League' }, { id: 'm', teams: [['A'], ['B']], when: { date: null } }), null, 'a match with no day has no menu');
+});
+
+test('the Calendar button: icon and label, a one-line hint until the Calendar screen was opened once, nothing without a club', async () => {
+  const mem = {}, store = { get: (k, d) => (k in mem ? mem[k] : d), set: (k, v) => { mem[k] = v; } };
+  const m = build({ store });
+  const html = m.calEntryHTML();
+  assert.match(html, /<button type="button" class="btn btn-soft cal-entry" data-cal="open"><span aria-hidden="true">📅<\/span> Calendar<\/button>/);
+  assert.match(html, /<p class="note cal-hint">Put game nights, events and your matches in Google, Outlook or Apple Calendar\.<\/p>/);
+  await m.calOpen();
+  assert.equal(mem['pb.calHint'], true, 'opening the Calendar screen is what dismisses the hint');
+  assert.ok(!m.calEntryHTML().includes('cal-hint') && m.calEntryHTML().includes('data-cal="open"'), 'the button stays, the hint goes');
+  assert.equal(build({ club: null }).calEntryHTML(), '');
+  assert.equal(build({ API_OK: false }).calEntryHTML(), '');
+});
+
+test('the Add to calendar menu also leads to the whole-club Calendar screen', () => {
+  const html = build().calAddHTML({ kind: 'night', id: 'n1', summary: 'Tue', startMs: 1 });
+  assert.match(html, /data-cal="open">Keep every game night and match in my calendar<\/button>/);
 });
 
 test('the event a button makes is the feed\'s event: same id, same times, valid file, working links', async () => {

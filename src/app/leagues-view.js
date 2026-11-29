@@ -62,7 +62,7 @@ setInterval(() => { if (lgScreen && lgScreen.view === 'detail' && !document.hidd
 
 function lgHTML() {
   const s = lgScreen, L = s.league;
-  const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize()) : '';
+  const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize(), L.place) : '';
   const body = where + (s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s));
   const title = s.view === 'new' ? 'New league or ladder' : s.view === 'detail' ? (L ? L.name : 'League') : 'Leagues and ladders';
   return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="lg-h"><div class="ev-wrap">
@@ -71,7 +71,7 @@ function lgHTML() {
 const lgProgress = e => e.kind === 'ladder' ? `${e.results} result${e.results === 1 ? '' : 's'} this season${e.top ? ` · top: ${lgName(e.top)}` : ''}`
   : e.status === 'done' ? `Season finished${e.champions && e.champions[0] ? ` · ${e.champions.map(c => c ? lgName(c) : '').filter(Boolean).join(', ')}` : ''}` : `${e.played} of ${e.matches} matches played`;
 const lgItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.kind === 'ladder' ? 'Ladder' : e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
+    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>${link ? locLineHTML(e.locationId, e.place) : locNameHTML(e.locationId, e.place)}`;
 function lgListHTML(s) {
   const org = canOrganize();
   const make = org ? '<button class="btn btn-ink block" data-lg="new">New league or ladder</button>' : `<div class="org-card"><p>${esc(club.hasPin ? 'Starting leagues and ladders needs the organizer PIN.' : 'Only the phone that created the club can start leagues and ladders.')}</p></div>`;
@@ -91,7 +91,7 @@ function lgNewHTML(s) {
   return `<form class="ev-card" data-lg-form="create" novalidate>
     <div class="field"><span class="lab">Kind</span>${seg('kind', [['league', 'League'], ['ladder', 'Ladder']])}<p class="note">${ladder ? 'Players challenge someone a few places above them. Win and you take their place; lose and nothing changes.' : 'Everyone in a division plays everyone, a match or two each week, and the table decides the season. The top of each division moves up next season.'}</p></div>
     <div class="field"><label class="lab" for="lg-name">Name</label><input id="lg-name" class="field-input" data-lg-input="name" maxlength="40" autocomplete="off" placeholder="Tuesday league, Club ladder…" value="${esc(f.name)}"></div>
-    ${locPickHTML('league-new', f.locationId || '', 'Location')}
+    ${locPickHTML('league-new', f.locationId || '', 'Location', null, f)}
     <div class="field"><label class="lab" for="lg-season">Season (optional)</label><input id="lg-season" class="field-input" data-lg-input="season" maxlength="40" autocomplete="off" placeholder="Autumn 1" value="${esc(f.season)}"></div>
     <div class="field"><span class="lab">Who plays</span>${seg('mode', [['doubles', 'Doubles teams'], ['singles', 'Singles']])}<p class="note">${singles ? 'Each player is on their own.' : 'Teams are paired strongest with weakest by Dink Rating, so they come out even.'}</p></div>
     ${ladder ? evStepper('jump', 'Challenge up to this many places above', f.jump, 1, 10).replaceAll('data-ev="step"', 'data-lg="step"')
