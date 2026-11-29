@@ -6,6 +6,7 @@
 //   location-archive  {id} / location-restore {id}                                                      -> organizer (an archived place stays on what already uses it)
 //   location-reorder  {ids: [id, ...]}                                                                  -> organizer
 //   location-default  {id | null}                                                                       -> organizer (null: no default)
+// `verified: true` (with lat/lng) records that the organizer confirmed the address on OpenStreetMap from their own browser (geo_source 'osm'); the server never calls it.
 // Events, leagues and game nights keep only a location id. locationInfo()/locationLine() turn a stored row into the display string,
 // coordinates and an "Open in Maps" link, so other code (the calendar feed) can fill LOCATION/GEO from one place.
 import { fail, requireOrganizer } from './_db.js';
@@ -56,7 +57,8 @@ export function cleanLocationInput(raw) {
     courts = n;
   }
   const note = line(b.note, MAX_LOCATION_NOTE, 'The note');
-  return { name, address, mapUrl, lat, lng, courts, note };
+  const verified = b.verified === true && lat !== null; // 'Verified on OpenStreetMap' needs coordinates behind it
+  return { name, address, mapUrl, lat, lng, courts, note, verified };
 }
 
 // A universal maps link, no key and no call from us: the organizer's own https link, else a search by coordinates, else by address (or name).
@@ -70,7 +72,7 @@ export function mapsUrl(loc) {
 // The place as members see it. `loc` is a row from club_locations (or the list form below).
 export function formatLocation(row) {
   return { id: row.id, name: row.name, address: row.address || '', mapUrl: row.map_url ?? row.mapUrl ?? '', lat: row.lat == null ? null : Number(row.lat), lng: row.lng == null ? null : Number(row.lng),
-    courts: row.courts == null ? null : Number(row.courts), note: row.note || '', isDefault: !!(row.is_default ?? row.isDefault), archived: !!(row.archived_at ?? row.archived) };
+    courts: row.courts == null ? null : Number(row.courts), note: row.note || '', verified: (row.geo_source ?? (row.verified ? 'osm' : null)) === 'osm' && row.lat != null, isDefault: !!(row.is_default ?? row.isDefault), archived: !!(row.archived_at ?? row.archived) };
 }
 
 // Display text for a place: "Name, address" (an address that already starts with the name is not repeated).
@@ -90,7 +92,7 @@ export function locationInfo(loc) {
 // ---- database ----
 
 export async function listLocations(sql, code) {
-  const rows = await sql`SELECT id, name, address, map_url, lat, lng, courts, note, is_default, archived_at FROM club_locations WHERE club = ${code} ORDER BY position, created_at, id`;
+  const rows = await sql`SELECT id, name, address, map_url, lat, lng, courts, note, is_default, archived_at, geo_source FROM club_locations WHERE club = ${code} ORDER BY position, created_at, id`;
   return rows.map(formatLocation);
 }
 
@@ -98,7 +100,7 @@ export async function listLocations(sql, code) {
 export async function locationFor(sql, code, id) {
   const lid = cleanLocationId(id);
   if (!lid) return null;
-  const [row] = await sql`SELECT id, name, address, map_url, lat, lng, courts, note, is_default, archived_at FROM club_locations WHERE club = ${code} AND id = ${lid}`;
+  const [row] = await sql`SELECT id, name, address, map_url, lat, lng, courts, note, is_default, archived_at, geo_source FROM club_locations WHERE club = ${code} AND id = ${lid}`;
   return row ? locationInfo(row) : null;
 }
 
@@ -138,8 +140,8 @@ export async function locationAction(sql, club, body, req) {
     const id = 'loc-' + (await import('node:crypto')).randomBytes(6).toString('hex');
     const first = n === 0 || body.makeDefault === true;
     if (first) await sql`UPDATE club_locations SET is_default = false WHERE club = ${code}`;
-    await sql`INSERT INTO club_locations (club, id, name, address, map_url, lat, lng, courts, note, position, is_default)
-      VALUES (${code}, ${id}, ${input.name}, ${input.address}, ${input.mapUrl}, ${input.lat}, ${input.lng}, ${input.courts}, ${input.note}, ${Number(p)}, ${first})`;
+    await sql`INSERT INTO club_locations (club, id, name, address, map_url, lat, lng, geo_source, courts, note, position, is_default)
+      VALUES (${code}, ${id}, ${input.name}, ${input.address}, ${input.mapUrl}, ${input.lat}, ${input.lng}, ${input.verified ? 'osm' : null}, ${input.courts}, ${input.note}, ${Number(p)}, ${first})`;
     await log('add', { id, name: input.name });
     return { status: 201, ...(await answer({ id })) };
   }
@@ -161,14 +163,16 @@ export async function locationAction(sql, club, body, req) {
     }
     const cur = await one(body.id);
     if (cur.archived_at) throw fail(400, 'Restore that location before making it the default.');
-    await sql`UPDATE club_locations SET is_default = (id = ${cur.id}) WHERE club = ${code}`;
+    // two statements: the one-default index is checked row by row, so a single swap fails when the new default is visited before the old one
+    await sql`UPDATE club_locations SET is_default = false WHERE club = ${code} AND is_default AND id <> ${cur.id}`;
+    await sql`UPDATE club_locations SET is_default = true WHERE club = ${code} AND id = ${cur.id}`;
     await log('default', cur);
     return answer();
   }
   const cur = await one(body.id);
   if (action === 'location-edit') {
     const input = cleanLocationInput(body.location);
-    await sql`UPDATE club_locations SET name = ${input.name}, address = ${input.address}, map_url = ${input.mapUrl}, lat = ${input.lat}, lng = ${input.lng},
+    await sql`UPDATE club_locations SET name = ${input.name}, address = ${input.address}, map_url = ${input.mapUrl}, lat = ${input.lat}, lng = ${input.lng}, geo_source = ${input.verified ? 'osm' : null},
       courts = ${input.courts}, note = ${input.note}, updated_at = now() WHERE club = ${code} AND id = ${cur.id}`;
     await log('edit', { id: cur.id, name: input.name });
     return answer();

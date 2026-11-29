@@ -17,6 +17,7 @@ import { db, fail, requireOrganizer, tokenMatches, clientIp, purgeMarks, nameKey
 import { newShareToken, isShareToken } from './_share.js';
 import { safeOrigin } from './_result.js';
 import { feedText, PAST_MS } from './_calendar.js';
+import { listLocations, locationInfo } from './_locations.js';
 import { tagOf, sameTag, notModified } from './_sync.js';
 
 // The organizer's phone knows the zone its league times are typed in: remember it the first time a week or match gets a time, unless an
@@ -163,19 +164,27 @@ export async function serveCalendar(req, res) {
   const code = f.club, now = Date.now(), since = now - PAST_MS;
   await sql`UPDATE calendar_feeds SET last_used_at = now() WHERE club = ${code} AND scope = ${f.scope} AND (last_used_at IS NULL OR last_used_at < now() - interval '1 hour')`;
   const player = f.scope === 'club' ? null : f.scope.slice(2);
-  const [salted, nights, rsvps, events, leagues, who] = await Promise.all([
+  const [salted, nights, rsvps, events, leagues, who, places] = await Promise.all([
     f.cal_salt ? { salt: f.cal_salt } : saltOf(sql, code),
-    sql`SELECT id, title, starts_at, location, note, cap, status, updated_at FROM game_nights WHERE club = ${code} AND starts_at >= ${since} ORDER BY starts_at LIMIT 200`,
+    sql`SELECT id, title, starts_at, location, location_id, note, cap, status, updated_at FROM game_nights WHERE club = ${code} AND starts_at >= ${since} ORDER BY starts_at LIMIT 200`,
     player ? sql`SELECT night_id, status FROM game_night_rsvps WHERE club = ${code} AND name_key = ${player}` : [],
     sql`SELECT data, deleted_at FROM events WHERE club = ${code} AND (deleted_at IS NULL OR deleted_at > now() - interval '30 days') ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT data, deleted_at FROM leagues WHERE club = ${code} AND (deleted_at IS NULL OR deleted_at > now() - interval '30 days') ORDER BY created_at DESC LIMIT 50`,
-    player ? sql`SELECT name FROM roster WHERE club = ${code} AND name_key = ${player}` : []
+    player ? sql`SELECT name FROM roster WHERE club = ${code} AND name_key = ${player}` : [],
+    listLocations(sql, code)
   ]);
+  // A night's saved place gives LOCATION (as the app shows it) and GEO (when it has coordinates), through the same helper the app uses.
+  const info = new Map(places.map(p => [p.id, locationInfo(p)]));
+  const placed = nights.map(n => {
+    const i = n.location_id ? info.get(n.location_id) : null;
+    if (!i) return n;
+    return { ...n, location: i.display + (n.location ? ' · ' + n.location : ''), geo: i.lat != null && i.lng != null ? { lat: i.lat, lng: i.lng } : null };
+  });
   const label = player ? (who[0] ? who[0].name : 'Player') : '';
   const text = await feedText({
     name: player ? `${label} at ${f.name}` : f.name, description: 'Game nights, events and league fixtures from Dink Score. Read-only: changes made in your calendar app are not sent back.',
     salt: salted.salt, zone: f.time_zone || 'UTC', origin: safeOrigin(req), scope: { player }, now,
-    data: { nights, rsvps: Object.fromEntries(rsvps.map(r => [r.night_id, r.status])), events, leagues }
+    data: { nights: placed, rsvps: Object.fromEntries(rsvps.map(r => [r.night_id, r.status])), events, leagues }
   });
   const tag = tagOf(code + ':cal:' + f.scope, text);
   if (sameTag(req, tag)) return notModified(res, tag, CACHE);

@@ -37,7 +37,7 @@ export async function calendarEvents({ salt, zone, origin, scope, data, now }) {
     const start = Number(n.starts_at), mine = player ? (data.rsvps || {})[n.id] : null;
     if (!keep(start) || (player && mine !== 'in' && mine !== 'maybe')) continue;
     const ms = new Date(n.updated_at).getTime();
-    out.push({ ...common(ms), uid: await eventUid(salt, 'night', n.id), start, end: start + NIGHT_MS, summary: n.title, location: n.location || '',
+    out.push({ ...common(ms), uid: await eventUid(salt, 'night', n.id), start, end: start + NIGHT_MS, summary: n.title, location: n.location || '', geo: n.geo || null,
       description: describe(n.note, n.cap ? `Player limit: ${n.cap}` : '', link(origin)), status: n.status === 'cancelled' ? 'CANCELLED' : mine === 'maybe' ? 'TENTATIVE' : 'CONFIRMED' });
   }
 
