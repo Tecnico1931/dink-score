@@ -515,6 +515,7 @@ export function ensureSchema() {
         PRIMARY KEY (club, id)
       )`;
       await q`CREATE UNIQUE INDEX IF NOT EXISTS club_locations_default ON club_locations (club) WHERE is_default`;
+      await q`ALTER TABLE club_locations ADD COLUMN IF NOT EXISTS geo_source text`; // 'osm' = lat/lng were confirmed on OpenStreetMap by the organizer's own browser; null = typed or none
       await q`ALTER TABLE game_nights ADD COLUMN IF NOT EXISTS location_id text`; // a saved place (club_locations.id); null = none (the free-text `location` is what older nights show)
       // Short-lived "ask an organizer to approve" requests (see _approvals.js). Only a hash of the asking phone's key is kept. Cascades with the club.
       // Calendar sync (see _calendarfeeds.js): the club's time zone (league times are wall clock), a random salt for event ids, and one

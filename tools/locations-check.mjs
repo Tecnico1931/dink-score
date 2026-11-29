@@ -87,6 +87,15 @@ await step('add and edit validate: name, lengths, coordinates, map link; nothing
   assert.equal(ok(await call(club, 'GET', { query: `?code=${code}` })).locations.length, 4);
 });
 
+await step('verified: an address confirmed on OpenStreetMap by the organizer\'s browser keeps its coordinates and badge; it needs coordinates, and an edit without them clears it', async () => {
+  const find = r => r.json.locations.find(l => l.id === c);
+  assert.equal(find(await C('location-edit', { id: c, location: L('Gym', { lat: 40.712776, lng: -74.005974, verified: true }) })).verified, true);
+  assert.equal(ok(await call(club, 'GET', { query: `?code=${code}` })).locations.find(l => l.id === c).lat, 40.712776);
+  assert.equal(find(await C('location-edit', { id: c, location: L('Gym', { verified: true }) })).verified, false, 'no coordinates, no badge');
+  assert.equal((await C('location-edit', { id: c, location: L('Gym', { lat: 95, lng: 0, verified: true }) })).status, 400);
+  assert.equal(find(await C('location-edit', { id: c, location: L('Gym') })).verified, false);
+});
+
 await step('the club holds at most 20 places, archived ones included', async () => {
   for (let i = 5; i <= 20; i++) ok(await C('location-add', { location: L('Place ' + i) }), 201);
   assert.equal((await C('location-add', { location: L('One too many') })).status, 400);
@@ -225,7 +234,7 @@ await step('a place typed on a create form: saved through location-add (organize
 await step('export: the organizer export lists the locations (venue addresses, no people); other clubs\' places are not in it', async () => {
   const x = ok(await C('export', {}));
   assert.ok(x.locations.length >= 16);
-  assert.deepEqual(Object.keys(x.locations[0]).sort(), ['address', 'archived', 'courts', 'id', 'isDefault', 'lat', 'lng', 'mapUrl', 'name', 'note']);
+  assert.deepEqual(Object.keys(x.locations[0]).sort(), ['address', 'archived', 'courts', 'id', 'isDefault', 'lat', 'lng', 'mapUrl', 'name', 'note', 'verified']);
   assert.ok(!JSON.stringify(x).includes('Elsewhere'));
   assert.ok(x.events.some(e => e.event.locationId), 'events carry their place id');
 });

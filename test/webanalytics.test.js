@@ -74,7 +74,8 @@ test('the CSP names no third-party host for scripts or beacons, and the script r
   const vercel = JSON.parse(read('vercel.json'));
   const csp = vercel.headers.flatMap(h => h.headers).find(h => h.key === 'Content-Security-Policy').value;
   const dir = n => csp.split(';').map(s => s.trim()).find(s => s.startsWith(n + ' '));
-  for (const n of ['script-src', 'connect-src', 'default-src']) assert.ok(!/https?:\/\/|\*/.test(dir(n)), n + ' has a host: ' + dir(n));
+  for (const n of ['script-src', 'default-src']) assert.ok(!/https?:\/\/|\*/.test(dir(n)), n + ' has a host: ' + dir(n));
+  assert.equal(dir('connect-src'), "connect-src 'self' https://nominatim.openstreetmap.org"); // the one allowed host: the organizer's Check address button (test/geocode.test.js)
   assert.ok(dir('script-src').split(' ').includes("'self'"));
   assert.ok(!/vercel-scripts|vercel-insights|va\.vercel/.test(csp));
   assert.ok(!read('index.html').match(/https?:\/\/[^\s"']*vercel[^\s"']*script/));

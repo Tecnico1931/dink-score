@@ -485,10 +485,18 @@ for (const [mode, opt] of states) {
     await audit(page, `locations list (${colorScheme})`, report, '#sheet3 .sheet');
     await page.evaluate(() => { locAct('new', {}); }); await sleep(250);
     await audit(page, `location form (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { const g = geoState(clubSheet.draft); clubSheet.draft.address = '12 Park Road'; Object.assign(g, { status: 'hits', hits: [{ label: '12 Park Road, Springfield, State, 12345, United States', lat: 40.712776, lng: -74.005974 }, { label: 'Riverside Park, Springfield', lat: 40.7, lng: -74 }] }); renderClub(); }); await sleep(250);
+    await audit(page, `location form: Check address matches (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { geoPick('sheet', 0); }); await sleep(250);
+    await audit(page, `location form: address verified on OpenStreetMap (${colorScheme})`, report, '#sheet3 .sheet');
     await page.evaluate(() => { clubSheet = null; renderClub(); gnFormOpen(null); }); await sleep(250);
     await audit(page, `game night form with location picker (${colorScheme})`, report, '#sheet3 .sheet');
     await page.evaluate(() => { clubSheet.draft.placeNew = true; renderClub(); }); await sleep(250);
     await audit(page, `game night form with a new place: Name, Address, Save (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { Object.assign(geoState(clubSheet.draft), { status: 'error', msg: 'OpenStreetMap is busy right now. Wait a minute and try again, or keep the address as typed.' }); renderClub(); }); await sleep(250);
+    await audit(page, `new place: Check address error (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { Object.assign(geoState(clubSheet.draft), { status: 'none', msg: '' }); renderClub(); }); await sleep(250);
+    await audit(page, `new place: Check address, no match (${colorScheme})`, report, '#sheet3 .sheet');
     await page.evaluate(() => { clubSheet = null; renderClub(); evScreen = { view: 'new', list: null, error: '', form: Object.assign(evNewForm(), { placeNew: true, players: ['Ana', 'Ben', 'Cy', 'Di'] }) }; renderEvents(true); }); await sleep(250);
     await audit(page, `new event form with a new place (${colorScheme})`, report, '#events .loc-new'); // just the new fields: the rest of that form is audited by its own states
     await page.evaluate(() => { evScreen = null; renderEvents(true); }); await sleep(150);

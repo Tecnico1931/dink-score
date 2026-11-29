@@ -10,7 +10,7 @@ const bad = (fn, re) => assert.throws(fn, e => e.status === 400 && (!re || re.te
 
 test('a location is cleaned: whitespace collapsed, control characters dropped, numbers clamped to their range', () => {
   const l = cleanLocationInput({ name: '  Riverside\u0000   Courts ', address: '12 Park Rd,\n Springfield', courts: '4', note: 'Free parking', lat: '40.7128', lng: -74.006 });
-  assert.deepEqual(l, { name: 'Riverside Courts', address: '12 Park Rd, Springfield', mapUrl: '', lat: 40.7128, lng: -74.006, courts: 4, note: 'Free parking' });
+  assert.deepEqual(l, { name: 'Riverside Courts', address: '12 Park Rd, Springfield', mapUrl: '', lat: 40.7128, lng: -74.006, courts: 4, note: 'Free parking', verified: false });
   assert.equal(cleanLocationInput({ name: 'A' }).courts, null);
 });
 

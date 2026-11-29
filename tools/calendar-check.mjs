@@ -123,6 +123,19 @@ await step('the club feed: a valid calendar with the nights, the event and the l
   assert.equal((await feedRaw(clubToken, { headers: { 'if-none-match': 'W/"stale"' } })).status, 200);
 });
 
+await step('a night at a saved place carries its LOCATION and, when the place has verified coordinates, GEO; a place without coordinates has no GEO', async () => {
+  const mk = async (name, extra) => ok(await C('location-add', { ...ORG, location: { name, address: '12 Park Road, Springfield', ...extra } }), 201).id;
+  const withGeo = await mk('Verified Park', { lat: 40.712776, lng: -74.005974, verified: true }), noGeo = await mk('Plain Park');
+  ok(await C('night-create', { ...ORG, night: { title: 'Geo night', startsAt: start + 2 * 864e5, locationId: withGeo } }), 201);
+  ok(await C('night-create', { ...ORG, night: { title: 'Plain night', startsAt: start + 3 * 864e5, locationId: noGeo } }), 201);
+  const { cal, r } = await feedOf(clubToken);
+  const g = cal.events.find(e => e.summary === 'Geo night'), p = cal.events.find(e => e.summary === 'Plain night');
+  assert.equal(g.location, 'Verified Park, 12 Park Road, Springfield');
+  assert.equal(p.location, 'Plain Park, 12 Park Road, Springfield');
+  assert.equal((r.text.match(/^GEO:/gm) || []).length, 1, 'one GEO line in the whole feed');
+  assert.match(r.text, /^GEO:40\.712776;-74\.005974$/m);
+});
+
 await step('the link itself is not stored (id, version, times only); showing it twice gives the same link and asking again changes nothing', async () => {
   const rows = (await pg.query(`SELECT scope, token_hash, feed_id, version, last_used_at FROM calendar_feeds`)).rows;
   assert.deepEqual(rows.map(r => r.scope), ['club']);

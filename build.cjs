@@ -153,7 +153,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",                              // the app uses inline styles throughout
   "font-src 'self'",                                               // fonts are self-hosted in /fonts
   "img-src 'self' data: blob: https:",                             // photo avatars (data:), the photo picker (blob:), and imported team logos (any https image: the viewer's browser contacts the logo's website)
-  "connect-src 'self'",
+  "connect-src 'self' https://nominatim.openstreetmap.org", // the organizer's Check address button (OpenStreetMap Nominatim), only when tapped
   "media-src 'self' data:",                                        // the silent clip that lets Web Audio play with the iPhone ringer switch off
   "manifest-src 'self'",
   "worker-src 'self'",

@@ -72,6 +72,7 @@ export function veventLines(e) {
   }
   lines.push(`SUMMARY:${escapeText(e.summary)}`);
   if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
+  if (e.geo && Number.isFinite(e.geo.lat) && Number.isFinite(e.geo.lng)) lines.push(`GEO:${e.geo.lat.toFixed(6)};${e.geo.lng.toFixed(6)}`);
   if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
   if (e.url) lines.push(`URL:${e.url}`);
   lines.push(`STATUS:${status}`, `TRANSP:${e.transp || (e.allDay ? 'TRANSPARENT' : 'OPAQUE')}`, `SEQUENCE:${Math.max(0, Math.trunc(e.sequence || 0))}`, `LAST-MODIFIED:${utcStamp(e.modified == null ? e.stamp : e.modified)}`, 'END:VEVENT');

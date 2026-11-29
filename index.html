@@ -1664,6 +1664,14 @@ html.dsp-lock #app, html.dsp-lock #tabs { display: none; } /* the app behind the
 .loc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 17px; }
 .loc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .loc-btn { min-height: 44px; min-width: 44px; padding: 8px 14px; }
+/* Check address (OpenStreetMap): the button with its privacy note, the verified badge, and the matches as 44 px buttons. */
+.geo-check { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.geo-check .note { flex-basis: 100%; }
+.geo-btn[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.geo-ok { font-size: 13px; }
+.geo-res { margin-top: 8px; }
+.geo-hits { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.geo-hit { width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .gn-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
 .gn-preview { margin: 0; overflow-wrap: anywhere; }
 .gn-rsvp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
@@ -6760,6 +6768,7 @@ function rulesView() {
     <div class="rule" id="rules-help"><h3>Settings, DUPR and tour</h3>
       <div class="rule-goto"><span><b>Display and sound</b> live in <b>You</b> (theme, sunlight, court scores).</span><button type="button" class="link" data-act="settings-open">Open display settings</button></div>
       <div class="rule-goto" id="rules-calendar"><span><b>Calendar</b> sync puts game nights, events and your league matches in Google Calendar, Outlook, Apple Calendar or any calendar app that can subscribe to a link. It is one way: changes in your calendar app are not sent back. Your link can be shown again on the Calendar screen at any time; reset it there if it gets out and the old one stops working.</span><button type="button" class="link" data-cal="open">Open Calendar</button></div>
+      <div class="rule-goto" id="rules-locations"><span><b>Locations</b>: an organizer can tap <b>Check address</b> next to an address to confirm it on OpenStreetMap, a free map service. It is optional, only runs when tapped, and sends just the address typed in that box (no club or member names) to OpenStreetMap. A confirmed place shows a Verified badge and opens by its map position.</span></div>
       <div class="rule-goto" id="rules-dupr"><span><b>DUPR</b> linking and ratings live in <b>You</b>.</span><button type="button" class="link" data-act="dupr-open">Open Your DUPR</button></div>
       <div class="rule-goto"><span><b>New to Dink Score?</b> Take the quick tour of scoring and the leaderboard.</span><button type="button" class="link" data-tour="open">Show the tour</button></div></div>
     <div class="rule" id="rules-legal"><h3>Privacy, terms and security</h3><p>What the app stores and who handles it, the rules for using it, and how to report a security problem. These are drafts for review, not legal advice.</p><div class="rule-ext"><a href="/privacy" target="_blank" rel="noopener">Privacy note</a><a href="/terms" target="_blank" rel="noopener">Terms of use</a><a href="https://github.com/Tecnico1931/dink-score/security/policy" target="_blank" rel="noopener">Report a security problem</a></div></div>
@@ -9373,6 +9382,62 @@ const locMapsUrl = l => {
 };
 const locLine = l => { if (!l) return ''; const n = l.name || '', a = l.address || ''; return a && !a.toLowerCase().startsWith(n.toLowerCase()) ? n + ', ' + a : (a || n); };
 /*LOC-PURE-END*/
+/*GEO-PURE-START*/
+// "Check address": OpenStreetMap Nominatim, called from the organizer's own browser and only when they tap the button (never while typing, never in the
+// background). Nominatim's policy: no autocomplete, at most 1 request a second, an identifying Referer (the browser sends ours). Pure code, no DOM; test/geocode.test.js.
+const GEO_URL = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=';
+const geoNum = v => (v == null || String(v).trim() === '' ? NaN : Number(v));
+const geoOk = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+const geoQuery = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+// One tidy line for a match: "12 Park Road, Springfield, State, 12345, Country"; a place without a street keeps OpenStreetMap's own display name.
+function geoLabel(r) {
+  const a = r && r.address && typeof r.address === 'object' ? r.address : {};
+  const street = [a.house_number, a.road].filter(Boolean).join(' ');
+  const town = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality;
+  const s = (street ? [street, town, a.state, a.postcode, a.country].filter(Boolean).join(', ') : String((r && r.display_name) || ''))
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return s.length > 160 ? s.slice(0, 160).replace(/[\s,;]+$/, '') : s;
+}
+// Up to 5 usable matches [{label, lat, lng}] from Nominatim's answer; anything without sane coordinates is dropped.
+function geoHits(json) {
+  const out = [], seen = new Set();
+  for (const r of Array.isArray(json) ? json : []) {
+    const lat = geoNum(r && r.lat), lng = geoNum(r && r.lon), label = geoLabel(r);
+    if (!label || !geoOk(lat, lng) || seen.has(label)) continue;
+    seen.add(label);
+    out.push({ label, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 });
+    if (out.length === 5) break;
+  }
+  return out;
+}
+const geoFail = (kind, message) => Object.assign(new Error(message), { geo: kind });
+// A checker that remembers answers for this visit and keeps requests at least `gap` ms apart. Rejects with err.geo = short | offline | rate | error.
+function makeGeocoder(fetchFn, o) {
+  const { gap = 1100, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), online = () => true } = o || {};
+  const cache = new Map();
+  let last = 0;
+  return async function check(text) {
+    const q = geoQuery(text);
+    if (q.length < 3) throw geoFail('short', 'Type the address first, then check it.');
+    const key = q.toLowerCase();
+    if (cache.has(key)) return cache.get(key);
+    if (!online()) throw geoFail('offline', 'You are offline. Keep the address as typed, or check it when you are back online.');
+    const wait = last + gap - now();
+    if (wait > 0) await sleep(wait);
+    last = now();
+    let res;
+    try { res = await fetchFn(GEO_URL + encodeURIComponent(q), { headers: { Accept: 'application/json' } }); }
+    catch { throw geoFail('offline', "Couldn't reach OpenStreetMap. Keep the address as typed, or try again later."); }
+    if (res.status === 429 || res.status === 503) throw geoFail('rate', 'OpenStreetMap is busy right now. Wait a minute and try again, or keep the address as typed.');
+    if (!res.ok) throw geoFail('error', "OpenStreetMap couldn't check that right now. Keep the address as typed, or try again later.");
+    let json;
+    try { json = await res.json(); } catch { throw geoFail('error', "OpenStreetMap's answer could not be read. Keep the address as typed."); }
+    const hits = geoHits(json);
+    cache.set(key, hits);
+    return hits;
+  };
+}
+/*GEO-PURE-END*/
 const locList = () => (clubData && Array.isArray(clubData.locations) && clubData.locations) || [];
 const locById = id => (id ? locList().find(l => l.id === id) || null : null);
 const locDefaultId = () => (locList().find(l => l.isDefault && !l.archived) || {}).id || '';
@@ -9403,7 +9468,7 @@ function locNewHTML(ctx, f) {
   const id = 'loc-new-' + ctx.replace(/[^a-z0-9]+/gi, '-');
   return `<div class="loc-new" role="group" aria-label="New place">
     <div class="field"><label class="lab" for="${id}-name">Place name</label><input id="${id}-name" class="field-input" data-loc-new="placeName" data-loc-ctx="${esc(ctx)}" maxlength="60" autocomplete="off" placeholder="Riverside Courts" value="${esc(f.placeName || '')}"></div>
-    <div class="field"><label class="lab" for="${id}-address">Address (street, city)</label><input id="${id}-address" class="field-input" data-loc-new="placeAddress" data-loc-ctx="${esc(ctx)}" maxlength="160" autocomplete="off" placeholder="12 Park Road, Springfield" value="${esc(f.placeAddress || '')}"></div>
+    <div class="field"><label class="lab" for="${id}-address">Address (street, city)</label><input id="${id}-address" class="field-input" data-loc-new="placeAddress" data-loc-ctx="${esc(ctx)}" maxlength="160" autocomplete="off" placeholder="12 Park Road, Springfield" value="${esc(f.placeAddress || '')}">${geoHTML(ctx, f)}</div>
     <div class="field"><label class="imp-check loc-save"><input type="checkbox" data-loc-new="placeSave" data-loc-ctx="${esc(ctx)}" ${f.placeSave === false ? '' : 'checked'}> Save to my club\u2019s locations</label><p class="note">Saved places are in the list next time and can be edited in the club sheet. Untick to use this place once.</p></div>
   </div>`;
 }
@@ -9419,9 +9484,11 @@ async function locEnsure(f) {
   if (!name && !address) return {};
   if (!name) throw new Error('Give the place a name, or clear the address.');
   if (f.placeSave === false) return { place: locPlaceText(name, address) };
-  const res = await locCall({ action: 'location-add', location: { name, address } });
+  const location = { name, address };
+  if (f.placeLat && f.placeLng) Object.assign(location, { lat: f.placeLat, lng: f.placeLng, verified: !!(f.geo && f.geo.verified) }); // only coordinates picked from an OpenStreetMap match
+  const res = await locCall({ action: 'location-add', location });
   locStore(res.locations);
-  f.locationId = res.id; f.placeNew = false; f.placeName = f.placeAddress = ''; // a retry after a later failure must not add it twice
+  f.locationId = res.id; f.placeNew = false; f.placeName = f.placeAddress = f.placeLat = f.placeLng = ''; f.geo = null; // a retry after a later failure must not add it twice
   return { locationId: res.id };
 }
 // Just the place's name, for a card that is itself a button (a link cannot sit inside one).
@@ -9441,6 +9508,84 @@ function locFilterHTML() {
 }
 const locKeep = x => !locFilter || (locFilter === '-' ? !x.locationId : x.locationId === locFilter);
 
+// ---- Check address (OpenStreetMap) ----
+// State lives on the draft that owns the Address field: h.geo = { status: '' | 'busy' | 'hits' | 'none' | 'error', hits, msg, verified }.
+// ctx is 'sheet' (the organizer's location form) or a new-place context (night, event-new, league-new).
+const geoState = h => h.geo || (h.geo = { status: '', hits: [], msg: '', verified: false });
+const geoKeys = ctx => (ctx === 'sheet' ? ['lat', 'lng', 'address'] : ['placeLat', 'placeLng', 'placeAddress']);
+const geoHolder = ctx => (ctx === 'sheet' ? (clubSheet && clubSheet.view === 'location-form' && clubSheet.draft) : locDraftFor(ctx)) || null;
+const geoBase = ctx => 'geo-' + ctx.replace(/[^a-z0-9]+/gi, '-');
+const geoAddrId = ctx => (ctx === 'sheet' ? 'loc-address' : 'loc-new-' + ctx.replace(/[^a-z0-9]+/gi, '-') + '-address');
+let geoCoder = null; // one per visit: its cache and its one-request-a-second pacing
+function geoRun(text) {
+  if (!geoCoder) {
+    const timed = (u, init) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 10000); return fetch(u, Object.assign({}, init, { signal: c.signal })).finally(() => clearTimeout(t)); };
+    geoCoder = makeGeocoder(timed, { online: () => navigator.onLine !== false });
+  }
+  return geoCoder(text);
+}
+// The button, the privacy note beside it, the badge and the matches (or why there are none) under the Address field.
+function geoHTML(ctx, h) {
+  const g = geoState(h), b = geoBase(ctx), busy = g.status === 'busy', c = esc(ctx);
+  const res = g.status === 'hits' ? `<div class="geo-res" id="${b}-res" tabindex="-1" role="group" aria-labelledby="${b}-res-h" data-geo-res="${c}">
+      <p class="note" id="${b}-res-h">${g.hits.length} match${g.hits.length === 1 ? '' : 'es'}. Pick the right one, or keep what you typed.</p>
+      <ul class="geo-hits">${g.hits.map((x, i) => `<li><button type="button" class="btn btn-soft geo-hit" data-loc="geo-pick" data-loc-ctx="${c}" data-i="${i}">${esc(x.label)}</button></li>`).join('')}</ul>
+      <p class="note">Address data © <a class="loc-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p></div>`
+    : g.status === 'none' ? `<p class="note" data-geo-res="${c}">No matches on OpenStreetMap. You can keep the address as typed; checking is optional.</p>`
+    : g.status === 'error' ? `<p class="err" data-geo-res="${c}">${esc(g.msg)}</p>` : '';
+  return `<div class="geo-check">
+      <button type="button" class="btn btn-soft loc-btn geo-btn" id="${b}-check" data-loc="geo-check" data-loc-ctx="${c}" aria-describedby="${b}-note"${busy ? ' aria-disabled="true"' : ''}>${busy ? 'Checking…' : 'Check address'}</button>
+      ${g.verified ? `<span class="badge hot geo-ok" data-geo-res="${c}">✓ Verified on OpenStreetMap</span>` : ''}
+      <span class="note" id="${b}-note">Sends the address you typed to OpenStreetMap. Optional.</span>
+    </div>${res}`;
+}
+// Draw the form again and put focus where the person is working: the button ('check'), the matches ('res') or the Address field ('addr').
+function geoRedraw(ctx, focus) {
+  if (ctx === 'sheet') renderClub(); else locRedraw(ctx);
+  const el = document.getElementById(focus === 'res' ? geoBase(ctx) + '-res' : focus === 'addr' ? geoAddrId(ctx) : geoBase(ctx) + '-check');
+  if (el) el.focus({ preventScroll: focus === 'check' });
+}
+async function geoCheck(ctx) {
+  if (ctx === 'sheet') locSyncDraft();
+  const h = geoHolder(ctx);
+  if (!h) return;
+  const g = geoState(h);
+  if (g.status === 'busy') return;
+  g.status = 'busy'; g.hits = []; g.msg = '';
+  geoRedraw(ctx, 'check');
+  try {
+    g.hits = await geoRun(h[geoKeys(ctx)[2]]);
+    g.status = g.hits.length ? 'hits' : 'none';
+  } catch (err) {
+    g.status = 'error'; g.msg = err && err.geo ? err.message : "Couldn't check the address right now. Keep it as typed.";
+    if (err && err.geo === 'short') { g.msg = err.message; }
+  }
+  if (geoHolder(ctx) !== h) return; // the form was closed meanwhile
+  geoRedraw(ctx, g.status === 'hits' ? 'res' : 'check');
+  announce(g.status === 'hits' ? `${g.hits.length} match${g.hits.length === 1 ? '' : 'es'} found. Pick the right one.` : g.status === 'none' ? 'No matches. You can keep the address as typed.' : g.msg);
+}
+function geoPick(ctx, i) {
+  const h = geoHolder(ctx), g = h && geoState(h), hit = g && g.hits[Number(i)];
+  if (!hit) return;
+  const [kl, kg, ka] = geoKeys(ctx);
+  h[ka] = hit.label; h[kl] = String(hit.lat); h[kg] = String(hit.lng);
+  g.verified = true; g.status = ''; g.hits = []; g.msg = '';
+  if (ctx === 'sheet') h.address = hit.label;
+  geoRedraw(ctx, 'addr');
+  announce('Address confirmed on OpenStreetMap. The Address field now holds the matched address.');
+}
+// The address or the coordinates were edited by hand after a check: the badge and the matches no longer apply, and coordinates that came from a match no longer fit a changed address.
+function geoStale(ctx, h, key) {
+  const g = geoState(h), [kl, kg, ka] = geoKeys(ctx);
+  if (g.verified && key === ka) {
+    h[kl] = h[kg] = '';
+    if (ctx === 'sheet') ['loc-lat', 'loc-lng'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  }
+  if (!g.verified && g.status !== 'hits' && g.status !== 'none' && g.status !== 'error') return;
+  g.verified = false; g.status = ''; g.hits = []; g.msg = '';
+  document.querySelectorAll(`[data-geo-res="${ctx}"]`).forEach(n => n.remove());
+}
+
 // Take the club's list from an answer and draw again.
 function locStore(list) {
   if (clubData && Array.isArray(list)) { clubData.locations = list; try { store.set('pb.clubCache', clubData); } catch { /* the copy on this phone is only a cache */ } }
@@ -9452,7 +9597,7 @@ function locOpen(from) {
   clubSheet = { view: 'locations', from: from || null, error: '', msg: '', busy: false };
   renderClub();
 }
-const locDraftOf = l => ({ id: l ? l.id : '', name: l ? l.name : '', address: l ? l.address : '', mapUrl: l ? l.mapUrl : '', lat: l && l.lat != null ? String(l.lat) : '', lng: l && l.lng != null ? String(l.lng) : '', courts: l && l.courts != null ? String(l.courts) : '', note: l ? l.note : '', makeDefault: false });
+const locDraftOf = l => ({ id: l ? l.id : '', name: l ? l.name : '', address: l ? l.address : '', mapUrl: l ? l.mapUrl : '', lat: l && l.lat != null ? String(l.lat) : '', lng: l && l.lng != null ? String(l.lng) : '', courts: l && l.courts != null ? String(l.courts) : '', note: l ? l.note : '', makeDefault: false, geo: { status: '', hits: [], msg: '', verified: !!(l && l.verified) } });
 function locSheetHTML(c) {
   const err = c.error ? `<p class="err" role="alert">${esc(c.error)}</p>` : '';
   const msg = c.msg ? `<p class="note" role="status">${esc(c.msg)}</p>` : '';
@@ -9461,7 +9606,7 @@ function locSheetHTML(c) {
     return `<h2 id="club-h">${c.editing ? 'Edit location' : 'Add a location'}</h2>
       <form class="club-form" data-form="loc-save" novalidate>
         ${f('loc-name', 'Name', 'name', 'maxlength="60" required placeholder="Riverside Courts"')}
-        ${f('loc-address', 'Street address or place (optional)', 'address', 'maxlength="160" placeholder="12 Park Road, Springfield"')}
+        ${f('loc-address', 'Street address or place (optional)', 'address', 'maxlength="160" placeholder="12 Park Road, Springfield"')}${geoHTML('sheet', d)}
         ${f('loc-courts', 'Number of courts (optional)', 'courts', 'type="number" inputmode="numeric" min="1" max="50" placeholder="4"')}
         ${f('loc-map', 'Map link (optional, https only)', 'mapUrl', 'type="url" inputmode="url" maxlength="300" autocapitalize="off" placeholder="https://"', 'Without one, Open in Maps searches the coordinates or the address.')}
         <div class="row2"><div>${f('loc-lat', 'Latitude (optional)', 'lat', 'inputmode="decimal" placeholder="40.7128"')}</div><div>${f('loc-lng', 'Longitude (optional)', 'lng', 'inputmode="decimal" placeholder="-74.0060"')}</div></div>
@@ -9476,7 +9621,7 @@ function locSheetHTML(c) {
   const rows = list.map((l, i) => {
     const url = locMapsUrl(l);
     return `<li class="loc-row${l.archived ? ' is-off' : ''}"><div class="loc-head"><b>${esc(l.name)}</b>${l.isDefault ? ' <span class="badge hot">Default</span>' : ''}${l.archived ? ' <span class="badge prov">Archived</span>' : ''}</div>
-      ${l.address ? `<span class="note">${esc(l.address)}</span>` : ''}${l.courts != null ? `<span class="note">${l.courts} court${l.courts === 1 ? '' : 's'}</span>` : ''}${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}
+      ${l.address ? `<span class="note">${esc(l.address)}</span>` : ''}${l.verified ? '<span class="badge hot geo-ok">✓ Verified on OpenStreetMap</span>' : ''}${l.courts != null ? `<span class="note">${l.courts} court${l.courts === 1 ? '' : 's'}</span>` : ''}${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}
       ${/^https:\/\//.test(url) ? `<a class="loc-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>` : ''}
       <div class="loc-btns">
         <button type="button" class="btn btn-soft loc-btn" data-loc="edit" data-id="${esc(l.id)}" ${c.busy ? 'disabled' : ''} aria-label="Edit ${esc(l.name)}">Edit</button>
@@ -9518,7 +9663,7 @@ async function locRun(body, msg, back) {
 function locSave() {
   locSyncDraft();
   const c = clubSheet, d = c.draft;
-  const location = { name: d.name, address: d.address, mapUrl: d.mapUrl, lat: d.lat, lng: d.lng, courts: d.courts, note: d.note };
+  const location = { name: d.name, address: d.address, mapUrl: d.mapUrl, lat: d.lat, lng: d.lng, courts: d.courts, note: d.note, verified: !!(d.geo && d.geo.verified) };
   locRun(c.editing ? { action: 'location-edit', id: d.id, location } : { action: 'location-add', location, makeDefault: !!d.makeDefault }, c.editing ? 'Location saved.' : 'Location added.', true);
 }
 function locMove(id, dir) {
@@ -9530,6 +9675,8 @@ function locMove(id, dir) {
 function locAct(act, ds) {
   const c = clubSheet;
   if (act === 'open') { locOpen(ds.locFrom || null); return; }
+  if (act === 'geo-check') { geoCheck(ds.locCtx); return; }
+  if (act === 'geo-pick') { geoPick(ds.locCtx, ds.i); return; }
   if (!c || (c.view !== 'locations' && c.view !== 'location-form')) return;
   if (act === 'back') { c.view = 'locations'; c.draft = null; c.editing = false; c.error = ''; renderClub(); return; }
   if (act === 'new') { c.view = 'location-form'; c.draft = locDraftOf(null); c.editing = false; c.error = ''; c.msg = ''; renderClub(); const t = $('#loc-name'); if (t) t.focus(); return; }
@@ -9561,8 +9708,11 @@ async function locPick(ctx, value) {
   }
 }
 document.addEventListener('input', e => {
-  const t = e.target, d = t && t.dataset && t.dataset.locNew && t.type !== 'checkbox' ? locDraftFor(t.dataset.locCtx) : null;
-  if (d) d[t.dataset.locNew] = t.value;
+  const t = e.target, ds = t && t.dataset, d = ds && ds.locNew && t.type !== 'checkbox' ? locDraftFor(ds.locCtx) : null;
+  if (d) { d[ds.locNew] = t.value; if (ds.locNew === 'placeAddress') geoStale(ds.locCtx, d, 'placeAddress'); }
+  else if (ds && ds.locIn && (ds.locIn === 'address' || ds.locIn === 'lat' || ds.locIn === 'lng') && clubSheet && clubSheet.view === 'location-form' && clubSheet.draft) {
+    clubSheet.draft[ds.locIn] = t.value; geoStale('sheet', clubSheet.draft, ds.locIn);
+  }
 });
 document.addEventListener('change', e => {
   const t = e.target;
