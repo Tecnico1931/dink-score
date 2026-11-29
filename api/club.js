@@ -67,7 +67,7 @@ export default handler(async (req, res) => {
     if (String(body.action || '').startsWith('results-')) return manageResults(req, res, body);
     if (CAL_ACTIONS.includes(body.action)) {
       const club = await requireClub(cleanCode(body.code), req);
-      const out = await calendarAction(sql, club, body, req);
+      const out = await calendarAction(sql, club, body, req, res);
       return send(res, out.status || 200, out.body);
     }
     if (LOCATION_ACTIONS.includes(body.action)) {
@@ -180,7 +180,7 @@ export default handler(async (req, res) => {
           games: games.map(r => ({ ...r.data, deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null, ...(r.rally_log ? { rallyLog: r.rally_log } : {}) })),
           // Seasons an organizer ended early: when, and the name of the season that began. The default quarters aren't stored.
           seasons: seasons.map(c => ({ startsAt: new Date(c.at).toISOString(), name: c.name })),
-          // Calendar sync: the club's time zone and whether the club feed and how many player feeds exist. Never the links (only hashes are stored).
+          // Calendar sync: the club's time zone and whether the club feed and how many player feeds exist. Never the links themselves (they are derived from a server secret, not stored).
           calendar: { timeZone: (zoneRow && zoneRow.time_zone) || null, clubFeed: calFeeds.some(f => f.scope === 'club'), playerFeeds: calFeeds.filter(f => f.scope !== 'club').length },
           // Phones unlocked for organizer actions: the linked player, when unlocked and last used. Never ids or keys.
           organizerPhones: phones.map(p => ({ player: p.name || null, unlockedAt: new Date(p.created_at).toISOString(), lastUsedAt: new Date(p.last_used_at).toISOString() })),

@@ -303,7 +303,7 @@ export default handler(async (req, res) => {
     const mine = games.filter(r => ((r.data && r.data.teams) || []).flat().some(n => nameKey(n) === k));
     if (body.action === 'export') {
       const ledger = await loadLedger(sql, code, k);
-      const [feed] = await sql`SELECT created_at FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`; // the link itself is never stored, only whether one exists
+      const [feed] = await sql`SELECT created_at FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`; // the link itself is not stored or exported (it is derived from a server secret), only whether one exists
       return send(res, 200, {
         format: 'dink-score-player-export', version: 1, exportedAt: new Date().toISOString(), club: { name: club.name },
         player: row ? { name: row.name, linkedToPhone: true, avatar: row.avatar || null, paddles: row.paddles || null, rewardsPublic: !!row.rewards_public, duprSelfReported: duprFrom(row.dupr_rating),

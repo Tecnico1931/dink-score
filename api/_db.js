@@ -518,7 +518,7 @@ export function ensureSchema() {
       await q`ALTER TABLE game_nights ADD COLUMN IF NOT EXISTS location_id text`; // a saved place (club_locations.id); null = none (the free-text `location` is what older nights show)
       // Short-lived "ask an organizer to approve" requests (see _approvals.js). Only a hash of the asking phone's key is kept. Cascades with the club.
       // Calendar sync (see _calendarfeeds.js): the club's time zone (league times are wall clock), a random salt for event ids, and one
-      // subscribable feed per club ('club') or player ('p:<name key>'). Only a hash of the link's token is kept. Cascades with the club.
+      // subscribable feed per club ('club') or player ('p:<name key>'). Never the link's token (an old feed keeps a hash of it). Cascades with the club.
       await q`ALTER TABLE clubs ADD COLUMN IF NOT EXISTS time_zone text`;
       await q`ALTER TABLE clubs ADD COLUMN IF NOT EXISTS cal_salt text`;
       await q`CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -529,6 +529,13 @@ export function ensureSchema() {
         PRIMARY KEY (club, scope)
       )`;
       await q`CREATE UNIQUE INDEX IF NOT EXISTS calendar_feeds_hash ON calendar_feeds (token_hash)`;
+      // Show-again links: a keyed feed has no stored token, only a random id and a version (the link is an HMAC of them, see _calendarfeeds.js);
+      // a feed made before this keeps its token hash until reset.
+      await q`ALTER TABLE calendar_feeds ALTER COLUMN token_hash DROP NOT NULL`;
+      await q`ALTER TABLE calendar_feeds ADD COLUMN IF NOT EXISTS feed_id text`;
+      await q`ALTER TABLE calendar_feeds ADD COLUMN IF NOT EXISTS version integer`;
+      await q`ALTER TABLE calendar_feeds ADD COLUMN IF NOT EXISTS last_used_at timestamptz`;
+      await q`CREATE UNIQUE INDEX IF NOT EXISTS calendar_feeds_id ON calendar_feeds (feed_id)`;
       await q`CREATE TABLE IF NOT EXISTS approval_requests (
         club text NOT NULL REFERENCES clubs(code) ON DELETE CASCADE,
         id text NOT NULL,

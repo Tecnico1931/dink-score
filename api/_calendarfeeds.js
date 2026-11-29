@@ -5,12 +5,14 @@
 //   GET  /cal/<token>.ics  (rewritten to /api/club?cal=1&token=<token>) -> the feed, text/calendar. The token is the only credential.
 //   POST /api/club {code, action:'cal-info', playerName?, playerToken?, pin|ownerToken?} -> {timeZone, salt, club:{active}|null, player:{active}|null, canOrganize}
 //   POST /api/club {code, action:'cal-zone', timeZone, pin|ownerToken}                  -> organizer: the club's time zone (league times are wall clock)
-//   POST /api/club {code, action:'cal-club',   op:'make'|'reset'|'off', pin|ownerToken} -> organizer: the club feed. make/reset answer {token, path}
-//   POST /api/club {code, action:'cal-player', op:'make'|'reset'|'off', playerName, playerToken} -> the player's own feed (the phone linked to that name)
-// Only a SHA-256 of a token is stored (calendar_feeds), so a link can be shown once, on the phone that made it; "reset" makes a new one and
-// the old one stops working at once. A club feed shows what every member already sees; a player's feed shows their own fixtures and the
+//   POST /api/club {code, action:'cal-club',   op:'make'|'show'|'reset'|'off', pin|ownerToken} -> organizer: the club feed. make/show/reset answer {token, path}
+//   POST /api/club {code, action:'cal-player', op:'make'|'show'|'reset'|'off', playerName, playerToken} -> the player's own feed (the phone linked to that name)
+// A link is not stored: it is HMAC-SHA256 (server secret CALENDAR_FEED_KEY) over the feed kind, the club, the feed's random id and a version
+// number, so "show" gives the same link every time and "reset" (version + 1) ends the old one at once. Only the id, the version and the
+// times are kept (calendar_feeds). Feeds made before this keep a SHA-256 of their random token (legacy: they work but cannot be shown) until reset.
+// Without the key (unset, or under 32 characters) nothing is derived from a default: new feeds use the hash-only scheme and "show" says it is not available. A club feed shows what every member already sees; a player's feed shows their own fixtures and the
 // game nights they said In or Maybe to. Never in a feed: the club code, PIN, tokens, scores of other clubs, DUPR data, other members' answers.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { db, fail, requireOrganizer, tokenMatches, clientIp, purgeMarks, nameKey, pinFrom, ownerFrom } from './_db.js';
 import { newShareToken, isShareToken } from './_share.js';
 import { safeOrigin } from './_result.js';
@@ -31,6 +33,28 @@ const CACHE = 'private, max-age=300'; // calendar apps poll on their own schedul
 const hashOf = token => createHash('sha256').update('dink-score-calendar-feed|' + token).digest('hex');
 const pathOf = token => `/cal/${token}.ics`;
 const scopeOf = key => (key ? 'p:' + key : 'club');
+const kindOf = scope => (scope === 'club' ? 'club' : 'player');
+
+// The server secret. Never a default, never logged: missing or short means the show-again feature is off and feeds stay hash-only.
+const feedKey = () => { const k = process.env.CALENDAR_FEED_KEY; return typeof k === 'string' && k.length >= 32 ? k : null; };
+// Token = 8 characters of the feed's random id (finds the row) + 24 characters of a 18-byte HMAC (the proof); 32 characters like any share token.
+const macOf = (key, kind, club, id, version) => createHmac('sha256', key).update(['dink-score-calendar-feed', 'v1', kind, club, id, version].join('|')).digest().subarray(0, 18).toString('base64url');
+const tokenOf = (key, scope, club, id, version) => id + macOf(key, kindOf(scope), club, id, version);
+const sameText = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+const newFeedId = () => randomBytes(6).toString('base64url'); // 8 characters
+
+// The feed a token opens: a legacy row by the hash of its token, else a keyed row by id + HMAC (constant-time compare). Null when neither.
+async function findFeed(sql, token) {
+  if (!isShareToken(token)) return null;
+  const [legacy] = await sql`SELECT f.club, f.scope, f.version, c.name, c.time_zone, c.cal_salt FROM calendar_feeds f JOIN clubs c ON c.code = f.club
+    WHERE f.token_hash = ${hashOf(token)} AND c.delete_at IS NULL AND NOT c.quick`;
+  if (legacy) return legacy;
+  const key = feedKey();
+  if (!key) return null;
+  const [f] = await sql`SELECT f.club, f.scope, f.feed_id, f.version, c.name, c.time_zone, c.cal_salt FROM calendar_feeds f JOIN clubs c ON c.code = f.club
+    WHERE f.feed_id = ${token.slice(0, 8)} AND f.version IS NOT NULL AND c.delete_at IS NULL AND NOT c.quick`;
+  return f && sameText(token, tokenOf(key, f.scope, f.club, f.feed_id, f.version)) ? f : null;
+}
 
 // Marks live in lookup_fails like the other public routes. Reading a feed: 120 a minute per network (a calendar service fetches for
 // many people from a few addresses); the Calendar screen and changing links: 60 a minute (a venue's phones share one address).
@@ -58,20 +82,40 @@ async function playerOf(sql, code, body) {
   return r && r.claim_hash && tokenMatches(r.claim_hash, body.playerToken) ? { key: k, name: r.name } : null;
 }
 
-async function feedOp(sql, code, scope, op) {
-  if (op === 'off') { await sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${scope}`; return { active: false }; }
-  if (op !== 'make' && op !== 'reset') throw fail(400, 'Choose make, reset or off.');
-  const [cur] = await sql`SELECT created_at FROM calendar_feeds WHERE club = ${code} AND scope = ${scope}`;
-  // The link cannot be read back (only its hash is kept), so asking again for one that exists says so and leaves it working.
-  if (cur && op === 'make') return { active: true, exists: true };
-  const token = newShareToken();
-  await sql`INSERT INTO calendar_feeds (club, scope, token_hash) VALUES (${code}, ${scope}, ${hashOf(token)})
-    ON CONFLICT (club, scope) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now()`;
-  return { active: true, token, path: pathOf(token) };
+// What a stored feed row shows: a keyed one gives its link again, a legacy one (or any row once the key is gone) says it cannot.
+function shown(cur, code, scope) {
+  const key = feedKey();
+  if (cur.version == null) return { active: true, legacy: true };
+  if (!key) return { active: true, available: false };
+  return { active: true, token: tokenOf(key, scope, code, cur.feed_id, cur.version), path: pathOf(tokenOf(key, scope, code, cur.feed_id, cur.version)) };
 }
 
-export async function calendarAction(sql, club, body, req) {
+async function feedOp(sql, code, scope, op) {
+  if (op === 'off') { await sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${scope}`; return { active: false }; }
+  if (op !== 'make' && op !== 'reset' && op !== 'show') throw fail(400, 'Choose make, show, reset or off.');
+  const [cur] = await sql`SELECT feed_id, version, token_hash FROM calendar_feeds WHERE club = ${code} AND scope = ${scope}`;
+  if (op === 'show') return cur ? shown(cur, code, scope) : { active: false };
+  // Asking again for a feed that exists changes nothing: a keyed one shows the same link, a legacy one says it cannot be shown.
+  if (cur && op === 'make') return shown(cur, code, scope);
+  const key = feedKey();
+  if (!key) { // no secret on this server: the old way, a random token of which only the hash is kept
+    const token = newShareToken();
+    await sql`INSERT INTO calendar_feeds (club, scope, token_hash) VALUES (${code}, ${scope}, ${hashOf(token)})
+      ON CONFLICT (club, scope) DO UPDATE SET token_hash = EXCLUDED.token_hash, feed_id = NULL, version = NULL, created_at = now()`;
+    return { active: true, token, path: pathOf(token), shownOnce: true };
+  }
+  // reset: a keyed feed goes one version up; a legacy feed (or none) starts at version 1 with a fresh id, so the old link cannot match.
+  const id = newFeedId();
+  const [r] = await sql`INSERT INTO calendar_feeds (club, scope, token_hash, feed_id, version) VALUES (${code}, ${scope}, NULL, ${id}, 1)
+    ON CONFLICT (club, scope) DO UPDATE SET token_hash = NULL, created_at = now(), last_used_at = NULL,
+      feed_id = coalesce(calendar_feeds.feed_id, EXCLUDED.feed_id), version = coalesce(calendar_feeds.version, 0) + 1
+    RETURNING feed_id, version`;
+  return shown(r, code, scope);
+}
+
+export async function calendarAction(sql, club, body, req, res) {
   const code = club.code; // the club's permanent key
+  if (res) res.setHeader('Cache-Control', 'no-store'); // the answers can carry a link
   await throttle(sql, req, 'calw:', 60);
   const action = body.action;
   if (action === 'cal-zone') {
@@ -100,9 +144,9 @@ export async function calendarAction(sql, club, body, req) {
     try { await requireOrganizer(club, creds[0], req, creds[1]); canOrganize = true; } catch (e) { if (e.status === 429) throw e; }
   }
   const me = await playerOf(sql, code, body);
-  const rows = await sql`SELECT scope, created_at FROM calendar_feeds WHERE club = ${code} AND scope IN ('club', ${me ? scopeOf(me.key) : 'club'})`;
-  const row = s => { const r = rows.find(x => x.scope === s); return r ? { active: true, createdAt: new Date(r.created_at).getTime() } : { active: false }; };
-  return { body: { timeZone: zone, timeZoneSet: !!set, salt, canOrganize, club: row('club'), player: me ? row(scopeOf(me.key)) : null } };
+  const rows = await sql`SELECT scope, created_at, version FROM calendar_feeds WHERE club = ${code} AND scope IN ('club', ${me ? scopeOf(me.key) : 'club'})`;
+  const row = s => { const r = rows.find(x => x.scope === s); return r ? { active: true, createdAt: new Date(r.created_at).getTime(), canShow: r.version != null && !!feedKey() } : { active: false }; };
+  return { body: { timeZone: zone, timeZoneSet: !!set, keyed: !!feedKey(), salt, canOrganize, club: row('club'), player: me ? row(scopeOf(me.key)) : null } };
 }
 
 // GET /api/club?cal=1&token=...: the feed itself.
@@ -114,10 +158,10 @@ export async function serveCalendar(req, res) {
   await throttle(sql, req, 'cal:', 120);
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  const [f] = isShareToken(token) ? await sql`SELECT f.club, f.scope, c.name, c.time_zone, c.cal_salt FROM calendar_feeds f JOIN clubs c ON c.code = f.club
-    WHERE f.token_hash = ${hashOf(token)} AND c.delete_at IS NULL AND NOT c.quick` : [];
+  const f = await findFeed(sql, token);
   if (!f) { res.setHeader('Cache-Control', 'no-store'); throw fail(404, 'This calendar link is not active. Ask for a new one.'); }
   const code = f.club, now = Date.now(), since = now - PAST_MS;
+  await sql`UPDATE calendar_feeds SET last_used_at = now() WHERE club = ${code} AND scope = ${f.scope} AND (last_used_at IS NULL OR last_used_at < now() - interval '1 hour')`;
   const player = f.scope === 'club' ? null : f.scope.slice(2);
   const [salted, nights, rsvps, events, leagues, who] = await Promise.all([
     f.cal_salt ? { salt: f.cal_salt } : saltOf(sql, code),
