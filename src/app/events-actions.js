@@ -57,7 +57,7 @@ async function evCreate() {
   }
   const players = imp ? imp.players : f.players;
   const body = { action: 'create', event: { name: f.name, format: f.format, partners: rotating ? 'rotating' : 'fixed', rotation: imp && imp.rotation || f.rotation, courts: f.courts, rounds: rotating ? (f.rounds || evDefaultRounds(players.length)) : undefined,
-    advance: f.advance, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players', players } };
+    advance: f.advance, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players', locationId: f.locationId || null, players } };
   if (imp && imp.teams) { Object.assign(body.event, { teams: imp.teams, teamMeta: imp.teamMeta, publicLogos: !!f.imp.publicLogos }); }
   else if (!rotating && f.rotation === 'manual') body.event.teams = Array.from({ length: Math.floor(players.length / 2) }, (_, i) => [players[2 * i], players[2 * i + 1]]);
   if (imp && Object.keys(imp.refs).length) body.event.refs = imp.refs; // private reference only; the server keeps it apart from the event

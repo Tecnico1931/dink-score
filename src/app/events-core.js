@@ -24,7 +24,7 @@ const canOrganize = () => !!club && (!!owners[club.code] || (!!club.hasPin && !!
 const evCall = body => api('events', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, adminCreds())) });
 const evTeamName = (t, ev) => (t ? BK.teamName(ev, t) : 'To be decided'); // a team's name from the sheet, else its players
 function evNewForm() {
-  return { name: '', format: 'roundrobin', partners: 'rotating', rotation: 'auto', courts: 2, rounds: null, advance: 4, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, players: [], imp: null, seeding: false, divisions: 0, seedPv: null, error: '', busy: false };
+  return { name: '', locationId: locDefaultId() || null, format: 'roundrobin', partners: 'rotating', rotation: 'auto', courts: 2, rounds: null, advance: 4, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, players: [], imp: null, seeding: false, divisions: 0, seedPv: null, error: '', busy: false };
 }
 const evDefaultRounds = n => Math.min(15, Math.max(3, n - 1));
 
@@ -161,8 +161,8 @@ function evSeg(key, options, value) {
 function evStepper(key, label, value, min, max) {
   return `<div class="field"><span class="lab" id="ev-l-${key}">${label}</span><div class="ev-step" role="group" aria-labelledby="ev-l-${key}"><button type="button" data-ev="step" data-k="${key}" data-d="-1" aria-label="Fewer" ${value <= min ? 'disabled' : ''}>−</button><b class="num" aria-live="polite">${value}</b><button type="button" data-ev="step" data-k="${key}" data-d="1" aria-label="More" ${value >= max ? 'disabled' : ''}>+</button></div></div>`;
 }
-const evItemBody = e => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(EV_FORMAT_NAME[e.format])}${e.partners === 'rotating' ? ', partners rotate' : ', fixed teams'} · ${e.players} players · ${e.courts} court${e.courts === 1 ? '' : 's'}</span><span class="note">${esc(evProgress(e))}</span>`;
+const evItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.status === 'live' ? 'Live' : 'Finished'}</span></span>
+    <span class="note">${esc(EV_FORMAT_NAME[e.format])}${e.partners === 'rotating' ? ', partners rotate' : ', fixed teams'} · ${e.players} players · ${e.courts} court${e.courts === 1 ? '' : 's'}</span><span class="note">${esc(evProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
 const evProgress = e => e.status === 'done' ? (e.champion ? `Won by ${e.champion.join(' & ')}` : 'Finished')
   : e.stage === 'knockout' ? 'Knockout under way' : `Round ${Math.max(1, e.round)} of ${e.roundsPlanned}`;
 
@@ -178,9 +178,10 @@ function evListHTML(s) {
   const hint = club.hasPin ? 'Starting and running events needs the organizer PIN.' : 'Only the phone that created the club can start events. Set an organizer PIN from the club screen to let other organizers help.';
   const make = org ? '<button class="btn btn-ink block" data-ev="new">New event</button>'
     : `<div class="org-card"><p>${esc(hint)}</p>${club.hasPin ? '<button class="btn btn-ink" data-ev="unlock">Unlock this phone</button>' : ''}</div>`;
-  const items = (s.list || []).map(e => `<button class="ev-card ev-item" data-ev="open" data-id="${esc(e.id)}">${evItemBody(e)}</button>`).join('');
+  const items = (s.list || []).filter(locKeep).map(e => `<button class="ev-card ev-item" data-ev="open" data-id="${esc(e.id)}">${evItemBody(e)}</button>`).join('');
   return `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}${make}
     <button class="btn btn-soft block" data-lg="open">Leagues and ladders</button>
+    ${locFilterHTML()}
     ${s.list === null ? skel(3, true) : items ? `<div class="ev-sec">${items}</div>${s.more ? `<button class="btn btn-soft block" data-ev="more" ${s.loadingMore ? 'disabled' : ''}>${s.loadingMore ? 'Loading…' : 'Show more events'}</button>` : ''}` : '<div class="empty"><p>No events yet. An organizer can run a round robin with rotating partners, a pool play and knockout, or a single or double elimination bracket.</p></div>'}`;
 }
 // Seeding and divisions from Dink Rating. The ratings are the club's, read by the server when the event is made.
@@ -212,6 +213,7 @@ function evNewHTML(s) {
     <div class="field"><span class="lab">Format</span><div class="seg ev-seg2" role="group">${EV_FORMATS.map(([v, l]) => `<button type="button" data-ev="set" data-k="format" data-v="${v}" aria-pressed="${f.format === v}">${l}</button>`).join('')}</div><p class="note">${esc(EV_FORMAT_NOTE[f.format])}</p></div>
     ${elim ? '' : `<div class="field"><span class="lab">Partners</span>${evSeg('partners', [['rotating', 'Rotate every round'], ['fixed', 'Fixed teams']], f.partners)}</div>`}
     ${imp && imp.usesTeams ? '' : `<div class="field"><span class="lab">${rotating ? 'Who plays with whom' : 'Forming teams'}</span>${evSeg('rotation', rotLabels, f.rotation)}<p class="note">${esc(EV_ROT_NOTE[(rotating ? 'rotating-' : 'fixed-') + f.rotation])}</p></div>`}
+    ${locPickHTML('event-new', f.locationId || '', 'Location')}
     ${evStepper('courts', 'Courts', f.courts, 1, 8)}
     ${rotating ? evStepper('rounds', 'Rounds', rounds, 1, 30) : ''}
     ${f.format === 'pool_knockout' ? evStepper('advance', 'Teams in the knockout', Math.min(f.advance, maxAdv), 2, maxAdv) : ''}

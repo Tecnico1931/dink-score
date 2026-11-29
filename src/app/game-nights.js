@@ -40,7 +40,8 @@ function gnDefaultDraft(night) {
     title: night ? night.title : '',
     date: `${d.getFullYear()}-${gnPad2(d.getMonth() + 1)}-${gnPad2(d.getDate())}`,
     time: `${gnPad2(d.getHours())}:${gnPad2(d.getMinutes())}`,
-    location: night ? (night.location || '') : '',
+    location: night ? (night.locationText != null ? night.locationText : (night.location || '')) : '',
+    locationId: night ? (night.locationId || null) : (locDefaultId() || null),
     cap: night && night.cap != null ? String(night.cap) : '',
     note: night ? (night.note || '') : ''
   };
@@ -116,7 +117,7 @@ function gnHomeHTML() {
   return `<section class="card gn-home" aria-labelledby="gn-home-h">
     <div class="sec-head"><h2 id="gn-home-h" class="h-sub">Next game night</h2><button type="button" class="link" data-gn="open">${list.length > 1 ? `See all (${list.length})` : 'Details'}</button></div>
     <div class="gn-head"><div><div class="gn-title">${esc(n.title)}</div><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
-    ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
+    ${locNightHTML(n)}
     ${gnRsvpBarHTML(n, false)}
     ${calAddHTML(calNightItem(n))}
     <p class="note gn-preview">${esc(preview)}</p>
@@ -126,13 +127,13 @@ function gnHomeHTML() {
 // The Events tab: upcoming game nights with In / Maybe / Out, and the organizer's button to schedule one.
 function gnTabHTML() {
   if (!club || !API_OK) return '';
-  const list = gnUpcoming(), org = gnCanOrg(), actLabel = org ? 'Manage' : 'Details';
+  const list = gnUpcoming().filter(locKeep), org = gnCanOrg(), actLabel = org ? 'Manage' : 'Details';
   const cards = list.slice(0, 3).map(n => {
     const w = gnWhenParts(n.startsAt), inNames = (n.rsvps && n.rsvps.in) || [];
     const preview = inNames.length ? `In: ${inNames.slice(0, 6).join(', ')}${inNames.length > 6 ? ` +${inNames.length - 6} more` : ''}` : 'Be the first to say you\'re in.';
     return `<article class="card gn-home" aria-label="${esc(n.title)}">
       <div class="gn-head"><div class="gn-head-main"><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div><div class="gn-head-end"><button type="button" class="link gn-card-act" data-gn="open" aria-label="${actLabel}: ${esc(n.title)}">${actLabel}</button>${gnCapBadgeHTML(n)}</div></div>
-      ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
+      ${locNightHTML(n)}
       ${gnRsvpBarHTML(n, false)}
       ${calAddHTML(calNightItem(n))}
       <p class="note gn-preview">${esc(preview)}</p>
@@ -251,7 +252,7 @@ async function gnFormSave() {
     const payload = Object.assign({
       code: club.code, action,
       ...(clubSheet.editing ? { id: d.id } : {}),
-      night: { title, startsAt, location: String(d.location || '').trim(), note: String(d.note || '').trim(), cap },
+      night: { title, startsAt, location: String(d.location || '').trim(), locationId: d.locationId || null, note: String(d.note || '').trim(), cap },
       ...(clubSheet.editing ? {} : { tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })() })
     }, adminCreds());
     const res = await api('club', { method: 'POST', body: JSON.stringify(payload) });
@@ -357,7 +358,7 @@ function gnCardHTML(n, c, org, isPast) {
     : `<div class="gn-org-row"><button type="button" class="btn ${c.armedDelete === n.id ? 'btn-line-danger' : 'btn-soft'} gn-sm" data-gn="delete" data-id="${esc(n.id)}" ${c.busy ? 'disabled' : ''}>${c.armedDelete === n.id ? 'Tap again to remove' : 'Remove'}</button></div>`;
   return `<article class="gn-card${n.status === 'cancelled' ? ' is-off' : ''}">
     <div class="gn-head"><div><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel && !isPast ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
-    ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
+    ${locNightHTML(n)}
     ${n.note ? `<p class="gn-note">${esc(n.note)}</p>` : ''}
     ${open ? calAddHTML(calNightItem(n)) : ''}
     ${open ? gnRsvpBarHTML(n, c.busy) : `<div class="gn-counts-row"><span><b>${n.counts.in}</b> In</span><span><b>${n.counts.maybe}</b> Maybe</span><span><b>${n.counts.out}</b> Out</span></div>`}
@@ -378,7 +379,8 @@ function gnSheetHTML(c) {
           <div><label class="lab" for="gn-date">Date</label><input id="gn-date" class="field-input" data-gn-in="date" type="date" required value="${esc(d.date)}"></div>
           <div><label class="lab" for="gn-time">Start time</label><input id="gn-time" class="field-input" data-gn-in="time" type="time" required value="${esc(d.time)}"></div>
         </div>
-        <label class="lab" for="gn-loc">Location or courts (optional)</label>
+        ${locPickHTML('night', d.locationId || '', 'Location')}
+        <label class="lab" for="gn-loc">${locList().length ? 'Courts or other details (optional)' : 'Location or courts (optional)'}</label>
         <input id="gn-loc" class="field-input" data-gn-in="location" maxlength="80" autocomplete="off" placeholder="West Park, Courts 1–3" value="${esc(d.location)}">
         <label class="lab" for="gn-cap">Player limit (optional)</label>
         <span id="gn-cap-hint" class="note">Leave blank for no cap. Once full, others can still mark Maybe or Out.</span>

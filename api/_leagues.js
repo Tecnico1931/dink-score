@@ -14,6 +14,7 @@
 //     league-end          {id, season?}             -> organizer: finish a league season now, or close a ladder's season (the order carries over)
 //     league-next-season  {id, season?, move?}      -> organizer: the finished league's next season, the top of each division moving up and the bottom down
 //     league-share / league-share-new / league-share-off  {id}  -> organizer: make, replace or remove the public read-only link (/l/<token>); answers {shareToken}
+//     league-set-location {id, locationId|null, week?}  -> organizer: the saved location of the league (new ones take the club default unless league-create has locationId) or of one week's fixtures (see _locations.js)
 //     league-schedule     {id, week, date?, time?, courts?}  -> organizer: a day ('YYYY-MM-DD'), time ('HH:MM') and number of courts for one week (see _leagueweeks.js)
 //     league-reschedule   {id, matchId, date?, time?, court?} -> organizer: one match on another day, time or court; its players are told
 //     league-forfeit      {id, matchId, winner: 0|1|null}     -> organizer: settle a match by forfeit (target to 0, no game in the record), or undo it with null
@@ -26,6 +27,8 @@ import { ratingMap } from './_seeding.js';
 import { recordGame, correctGame, addToRoster } from './_gamesave.js';
 import { replyTagged } from './_sync.js';
 import { newShareToken } from './_share.js';
+import { resolveLocationId } from './_locations.js';
+import { audit, organizerActor } from './_audit.js';
 import { notify, vapidFromEnv, leagueWeekMessages, leagueMovedMessages, leagueResultMessages } from './_push.js';
 import * as L from './_league.js';
 import * as W from './_leagueweeks.js';
@@ -33,7 +36,7 @@ import * as PO from './_leagueplayoffs.js';
 import { rememberZone } from './_calendarfeeds.js';
 
 export const LEAGUE_ACTIONS = ['league-create', 'league-result', 'league-correct', 'league-results-by', 'league-end', 'league-next-season', 'league-share', 'league-share-new', 'league-share-off', 'league-delete',
-  'league-challenge', 'league-answer', 'league-schedule', 'league-reschedule', 'league-forfeit', 'league-notify', 'league-playoffs-start', 'league-playoffs-fix'];
+  'league-challenge', 'league-answer', 'league-schedule', 'league-reschedule', 'league-forfeit', 'league-notify', 'league-playoffs-start', 'league-playoffs-fix', 'league-set-location'];
 export const MAX_LEAGUES = 50; // per club, not counting deleted ones
 
 async function readOne(sql, code, id) {
@@ -62,7 +65,7 @@ export async function leagueGet(sql, club, req, res, params) {
   const id = params.get('league');
   if (id) return replyTagged(req, res, code + ':league:' + id, { league: present(await readOne(sql, code, id)) });
   const rows = await sql`SELECT data FROM leagues WHERE club = ${code} AND deleted_at IS NULL ORDER BY updated_at DESC, id LIMIT ${MAX_LEAGUES}`;
-  return replyTagged(req, res, code + ':leagues', { leagues: rows.map(r => L.summary(r.data)) });
+  return replyTagged(req, res, code + ':leagues', { leagues: rows.map(r => Object.assign(L.summary(r.data), { locationId: r.data.locationId || null })) });
 }
 
 // The league as the app shows it, with the playoff bracket (slots named) once there is one.
@@ -120,6 +123,8 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
     const stored = await refreshRatings(sql, club).then(() => ratingsFor(sql, club));
     const ratings = ratingMap(stored, players);
     const made = fix(() => (input.kind === 'ladder' ? L.createLadder(input, ratings, now, rand) : L.createLeague(input, ratings, now, rand)));
+    const locationId = await resolveLocationId(sql, code, input.locationId); // not given: the club's default place; null: none
+    if (locationId) made.locationId = locationId;
     await sql`INSERT INTO leagues (club, id, data, status) VALUES (${code}, ${made.id}, ${JSON.stringify(made)}::jsonb, ${made.status})`;
     await addToRoster(sql, code, made.entries.flat());
     return { status: 201, body: { league: present(made) } };
@@ -132,6 +137,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
     const [taken] = await sql`SELECT id FROM leagues WHERE club = ${code} AND deleted_at IS NULL AND data->>'previous' = ${id} LIMIT 1`;
     if (taken) throw fail(409, 'The next season has already been made.');
     const next = fix(() => L.nextSeason(prev, body, now, rand));
+    if (prev.locationId) next.locationId = prev.locationId; // the same place carries over
     await sql`INSERT INTO leagues (club, id, data, status) VALUES (${code}, ${next.id}, ${JSON.stringify(next)}::jsonb, ${next.status})`;
     return { status: 201, body: { league: present(next) } };
   }
@@ -154,6 +160,23 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
     return { body: { league: present(league) } };
   }
   if (action === 'league-schedule' || action === 'league-reschedule') await rememberZone(sql, code, body.tz); // times are typed in the organizer's zone
+  if (action === 'league-set-location') { // the league's place, or with `week` that week's fixtures (an empty locationId there: back to the league's place)
+    const [cur] = await sql`SELECT data FROM leagues WHERE club = ${code} AND id = ${id} AND deleted_at IS NULL`;
+    if (!cur) throw fail(404, 'That league no longer exists.');
+    const wk = body.week === undefined || body.week === null ? null : Number(body.week);
+    const week = wk === null ? null : cur.data.weeks && cur.data.weeks.find(w => w.n === wk);
+    if (wk !== null && !week) throw fail(404, 'That week is not in this league.');
+    const before = (week ? week.locationId : cur.data.locationId) || null;
+    const locationId = await resolveLocationId(sql, code, body.locationId === undefined ? null : body.locationId, { keep: before });
+    const { league } = await mutate(sql, code, id, lg => fix(() => {
+      const target = wk === null ? lg : lg.weeks.find(w => w.n === wk);
+      if (!target) throw fail(404, 'That week is not in this league.');
+      if (locationId) target.locationId = locationId; else delete target.locationId;
+      lg.updatedAt = now;
+    }));
+    if (before !== locationId) await audit(sql, code, '', 'location-set', await organizerActor(club, body.ownerToken), { league: id, week: wk, locationId: before }, { league: id, week: wk, locationId });
+    return { body: { league: present(league) } };
+  }
   if (action === 'league-schedule') {
     const { league } = await mutate(sql, code, id, lg => fix(() => W.setWeekPlan(lg, body.week, body, now)));
     return { body: { league: present(league) } };

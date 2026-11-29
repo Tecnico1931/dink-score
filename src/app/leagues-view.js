@@ -12,7 +12,7 @@ const lgTbCustom = tb => Array.isArray(tb) && tb.join(',') !== 'diff,pf' && tb.j
 const lgTbText = tb => (Array.isArray(tb) ? tb : []).map(k => LG_TB_SHORT[k] || k).join(', ');
 const lgMaxMove = (units, divs) => { if (divs <= 1) return 0; if (units < 3 * divs) return 3; const min = Math.floor(units / divs); return divs === 2 ? Math.max(1, Math.floor(min / 2)) : Math.max(1, Math.floor((min - 1) / 2)); };
 const lgMoveNote = n => !n ? 'Everyone stays in the same division next season.' : n === 1 ? 'The top 1 of each division moves up and the bottom 1 moves down.' : `The top ${n} of each division move up and the bottom ${n} move down.`;
-const lgNewForm = () => ({ kind: 'league', name: '', season: '', mode: 'doubles', divisions: 1, legs: 1, move: 1, tiebreak: ['diff', 'pf', 'h2h'], jump: 3, decayDays: 0, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, resultsAny: false, players: [], error: '', busy: false });
+const lgNewForm = () => ({ kind: 'league', name: '', locationId: locDefaultId() || null, season: '', mode: 'doubles', divisions: 1, legs: 1, move: 1, tiebreak: ['diff', 'pf', 'h2h'], jump: 3, decayDays: 0, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, resultsAny: false, players: [], error: '', busy: false });
 function lgOpen() {
   if (!club) return;
   lgScreen = { view: 'list', list: null, error: '' };
@@ -62,20 +62,22 @@ setInterval(() => { if (lgScreen && lgScreen.view === 'detail' && !document.hidd
 
 function lgHTML() {
   const s = lgScreen, L = s.league;
-  const body = s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s);
+  const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize()) : '';
+  const body = where + (s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s));
   const title = s.view === 'new' ? 'New league or ladder' : s.view === 'detail' ? (L ? L.name : 'League') : 'Leagues and ladders';
   return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="lg-h"><div class="ev-wrap">
     <div class="ev-top"><button class="ev-back" data-lg="back" aria-label="${s.view === 'list' ? 'Close leagues and ladders' : s.fromTab ? 'Back to Events' : 'Back to leagues and ladders'}">${ICON.back}</button><h2 id="lg-h">${esc(title)}</h2></div>${body}</div></div>`;
 }
 const lgProgress = e => e.kind === 'ladder' ? `${e.results} result${e.results === 1 ? '' : 's'} this season${e.top ? ` · top: ${lgName(e.top)}` : ''}`
   : e.status === 'done' ? `Season finished${e.champions && e.champions[0] ? ` · ${e.champions.map(c => c ? lgName(c) : '').filter(Boolean).join(', ')}` : ''}` : `${e.played} of ${e.matches} matches played`;
-const lgItemBody = e => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.kind === 'ladder' ? 'Ladder' : e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>`;
+const lgItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.kind === 'ladder' ? 'Ladder' : e.status === 'live' ? 'Live' : 'Finished'}</span></span>
+    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
 function lgListHTML(s) {
   const org = canOrganize();
   const make = org ? '<button class="btn btn-ink block" data-lg="new">New league or ladder</button>' : `<div class="org-card"><p>${esc(club.hasPin ? 'Starting leagues and ladders needs the organizer PIN.' : 'Only the phone that created the club can start leagues and ladders.')}</p></div>`;
-  const items = (s.list || []).map(e => `<button class="ev-card ev-item" data-lg="open-one" data-id="${esc(e.id)}">${lgItemBody(e)}</button>`).join('');
+  const items = (s.list || []).filter(locKeep).map(e => `<button class="ev-card ev-item" data-lg="open-one" data-id="${esc(e.id)}">${lgItemBody(e)}</button>`).join('');
   return `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}${make}
+    ${locFilterHTML()}
     ${s.list === null ? skel(3) : items ? `<div class="ev-sec">${items}</div>` : '<div class="empty"><p>Nothing yet. A league plays a season of weekly matches in divisions; a ladder lets players challenge the ones above them.</p></div>'}`;
 }
 function lgNewHTML(s) {
@@ -89,6 +91,7 @@ function lgNewHTML(s) {
   return `<form class="ev-card" data-lg-form="create" novalidate>
     <div class="field"><span class="lab">Kind</span>${seg('kind', [['league', 'League'], ['ladder', 'Ladder']])}<p class="note">${ladder ? 'Players challenge someone a few places above them. Win and you take their place; lose and nothing changes.' : 'Everyone in a division plays everyone, a match or two each week, and the table decides the season. The top of each division moves up next season.'}</p></div>
     <div class="field"><label class="lab" for="lg-name">Name</label><input id="lg-name" class="field-input" data-lg-input="name" maxlength="40" autocomplete="off" placeholder="Tuesday league, Club ladder…" value="${esc(f.name)}"></div>
+    ${locPickHTML('league-new', f.locationId || '', 'Location')}
     <div class="field"><label class="lab" for="lg-season">Season (optional)</label><input id="lg-season" class="field-input" data-lg-input="season" maxlength="40" autocomplete="off" placeholder="Autumn 1" value="${esc(f.season)}"></div>
     <div class="field"><span class="lab">Who plays</span>${seg('mode', [['doubles', 'Doubles teams'], ['singles', 'Singles']])}<p class="note">${singles ? 'Each player is on their own.' : 'Teams are paired strongest with weakest by Dink Rating, so they come out even.'}</p></div>
     ${ladder ? evStepper('jump', 'Challenge up to this many places above', f.jump, 1, 10).replaceAll('data-ev="step"', 'data-lg="step"')
@@ -170,7 +173,9 @@ function lgWeekHTML(s, L, w, org, skipForm) {
   const form = p ? `<form class="lg-plan" data-lg-form="plan" novalidate>${lgField('lg-pdate', 'Day', 'date', 'pdate', p.date)}${lgField('lg-ptime', 'Start time (optional)', 'time', 'ptime', p.time)}${lgField('lg-pcourts', 'Courts (optional)', 'number', 'pcourts', p.courts, 'inputmode="numeric" min="0" max="20"')}
     <p class="note">Matches get courts in order. With more matches than courts, some share a court and play in turn. Leave courts empty to keep them, or enter 0 to clear them.</p>${p.error ? `<p class="err" role="alert">${esc(p.error)}</p>` : ''}
     <div class="ev-actions"><button type="submit" class="btn btn-ink ev-small">Save week</button><button type="button" class="btn btn-soft ev-small" data-lg="cancel">Cancel</button></div></form>` : '';
-  return info + btns + form;
+  const place = w.locationId ? `<p class="note">Played at</p>${locLineHTML(w.locationId)}` : '';
+  const pick = org && L.status === 'live' && left && L.kind === 'league' ? locPickHTML('league-week-' + w.n, w.locationId || '', 'Where this week is played', 'Same as the league') : '';
+  return info + place + btns + pick + form;
 }
 function lgScoreForm(e, teams, kind, label) {
   return `<form class="ev-entry" data-lg-form="${kind}">${[0, 1].map(t => `<label style="--c:${TEAM_COLOR[t]}"><span>${esc(lgName(teams[t]))}</span><input type="number" inputmode="numeric" min="0" max="99" data-lg-input="s${t}" value="${esc(e.s[t])}" aria-label="${esc(lgName(teams[t]))} score"></label>`).join('')}

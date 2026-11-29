@@ -25,6 +25,8 @@ jobs:
         run: node tools/rights-check.mjs
       - name: Calendar sync checks (feeds, links, rights)
         run: node tools/calendar-check.mjs
+      - name: Saved locations checks
+        run: node tools/locations-check.mjs
       - name: Push notification checks (mocked sender)
         run: node tools/push-check.mjs
       - name: DUPR checks (mock only)

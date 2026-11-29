@@ -7,7 +7,7 @@ const otCan = () => !!club && (isCreator() || (club.hasPin && hasOrganizer()));
 // waiting (n > 0) come first, the rest keep their listed order. `go` is the data attribute the row's button carries (null: nothing to tap).
 function otItems(s) {
   const num = v => Math.max(0, Number(v) || 0), plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const q = num(s.requests), h = num(s.held), d = num(s.dupes), u = num(s.undoable), nn = num(s.nights), ev = num(s.liveEvents), pl = num(s.players);
+  const q = num(s.requests), h = num(s.held), d = num(s.dupes), u = num(s.undoable), nn = num(s.nights), nl = num(s.locations), ev = num(s.liveEvents), pl = num(s.players);
   const rows = [
     { id: 'requests', title: 'Requests', n: q, go: null, hint: q ? `${plural(q, 'phone wants', 'phones want')} to link to a player` : 'Nobody is waiting to link a phone' },
     { id: 'approve', title: 'Approve games', n: h, go: null, hint: h ? `${plural(h, 'game is', 'games are')} held out of ratings until approved` : s.requireConfirmation ? 'No games are waiting' : 'Every game counts now' },
@@ -15,6 +15,7 @@ function otItems(s) {
     { id: 'members', title: 'Members and roles', go: 'data-act="members-open"', hint: `${plural(pl, 'player', 'players')}, who is an organizer, removals` },
     { id: 'undo', title: 'Undo a change', go: 'data-act="members-open"', hint: u ? `${plural(u, 'change', 'changes')} you can undo` : 'Role changes, renames and reward changes, for 7 days' },
     { id: 'history', title: 'Game history', go: 'data-act="audit-open"', hint: 'Who changed or deleted what' },
+    { id: 'locations', title: 'Locations', go: 'data-loc="open" data-loc-from="club"', hint: nl ? `${nl} saved place${nl === 1 ? '' : 's'}` : 'Where the club plays: courts, address, map link' },
     { id: 'nights', title: 'Game nights', go: 'data-gn="open" data-gn-from="club"', hint: nn ? `${nn} upcoming` : 'Schedule one and see who is coming' },
     { id: 'events', title: 'Events and leagues', go: 'data-act="ot-events"', hint: ev ? `${plural(ev, 'event is', 'events are')} live` : 'Tournaments, round robins and leagues' },
     { id: 'pin', title: s.hasPin ? 'Organizer PIN' : 'Set an organizer PIN', go: 'data-act="pin-set-open"', hint: s.hasPin ? 'Change it, or lock this phone from the club screen' : 'Without one, anyone with the club code can delete games' },
@@ -43,6 +44,7 @@ function otState(c) {
     held: otHeld().length,
     dupes: ((clubData && clubData.dupes) || []).length,
     nights: gnUpcoming().length,
+    locations: locList().length,
     liveEvents: evSummary.filter(e => e.status === 'live').length,
     players: clubPlayers().length,
     undoable: md ? (md.audit || []).filter(a => a.undoable && !a.undone).length : known ? otReq.undoable : 0,

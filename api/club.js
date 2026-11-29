@@ -19,6 +19,7 @@
 // POST /api/club {code, action: 'season-end', seasonId, name?, pin|ownerToken} -> organizer: ends the current season now (trophies as usual) and starts the next, called `name` (see _seasons.js)
 // POST /api/club {code, action: 'link-invite'|'link-preview'|'link-accept'|'link-leave', ...} -> link with a friendly club's leaderboard; GET ...&links=1[&link=<id>&mode=] (see _clublinks.js)
 // GET  /api/club?code=ABC123&nights=1 -> upcoming & recent game nights with RSVPs + pushEnabled (see _gamenights.js)
+// POST /api/club {code, action: 'location-add'|'location-edit'|'location-archive'|'location-restore'|'location-reorder'|'location-default', ...} -> the club's saved locations (see _locations.js); GET answers them as `locations`
 // POST /api/club {code, action: 'night-create'|'night-edit'|'night-cancel'|'night-delete'|'night-rsvp'|'night-remind', ...} -> game nights (see _gamenights.js)
 // GET  /cal/<token>.ics (rewritten to /api/club?cal=1&token=<token>) -> the club's or a player's read-only iCalendar feed; the token is the only credential (see _calendarfeeds.js)
 // POST /api/club {code, action: 'cal-info'|'cal-zone'|'cal-club'|'cal-player', ...} -> calendar sync: the club's time zone, the club feed (organizers) and a player's own feed (see _calendarfeeds.js)
@@ -28,6 +29,7 @@ import { analyticsRoute } from './_analytics.js';
 import { DEVICE_ACTIONS, deviceAction, issueFor } from './_devices.js';
 import { SEASON_ACTIONS, seasonAction, loadCuts } from './_seasons.js';
 import { LINK_ACTIONS, linkAction, linksGet } from './_clublinks.js';
+import { LOCATION_ACTIONS, locationAction, listLocations } from './_locations.js';
 import { NIGHT_ACTIONS, nightsGet, nightAction, upcomingNights } from './_gamenights.js';
 import { tagOf, sameTag, notModified, replyTagged, clubDigest, BUCKET_MS } from './_sync.js';
 import { cleanPayLink, cleanNote } from './_clubinfo.js';
@@ -66,6 +68,11 @@ export default handler(async (req, res) => {
     if (CAL_ACTIONS.includes(body.action)) {
       const club = await requireClub(cleanCode(body.code), req);
       const out = await calendarAction(sql, club, body, req);
+      return send(res, out.status || 200, out.body);
+    }
+    if (LOCATION_ACTIONS.includes(body.action)) {
+      const club = await requireClub(cleanCode(body.code), req);
+      const out = await locationAction(sql, club, body, req);
       return send(res, out.status || 200, out.body);
     }
     if (NIGHT_ACTIONS.includes(body.action)) {
@@ -182,6 +189,7 @@ export default handler(async (req, res) => {
           reactions: reactions.map(r => ({ game: r.game_id, player: r.name, reaction: r.reaction, at: new Date(r.created_at).toISOString() })),
           events: events.map(r => ({ id: r.id, status: r.status, createdAt: new Date(r.created_at).toISOString(), deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null, event: r.data })),
           leagues: leagues.map(r => ({ id: r.id, status: r.status, createdAt: new Date(r.created_at).toISOString(), deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null, league: r.data })),
+          locations: await listLocations(sql, code), // club venues (not personal data)
           gameNights: nights.map(n => ({ id: n.id, title: n.title, startsAt: Number(n.starts_at), location: n.location || '', note: n.note || '', cap: n.cap == null ? null : Number(n.cap), status: n.status, createdAt: new Date(n.created_at).toISOString(), rsvps: rsvpsByNight.get(n.id) || [] })),
           // Who changed what. Actors are kinds of credential ('creator', 'organizer-pin', 'player:<name>'), never tokens or PINs.
           memberLog: trail.map(r => ({ at: new Date(r.at).toISOString(), actor: r.actor, actorName: r.actor_name, action: r.action, target: r.target, detail: r.detail })),
@@ -314,7 +322,7 @@ export default handler(async (req, res) => {
   const tag = tagOf(code, [await clubDigest(sql, code), JSON.stringify(publicClub(club)), weekOf(now).id, seasonOf(now).id, Math.floor(now / BUCKET_MS)].join('#'));
   if (sameTag(req, tag)) return notModified(res, tag);
   res.setHeader('ETag', tag);
-  const [games, deleted, roster, renamed, reactionRows, nights, cuts] = await Promise.all([
+  const [games, deleted, roster, renamed, reactionRows, nights, cuts, locations] = await Promise.all([
     // rally_log itself stays out of this payload (GET /api/games?id= has it); a game just says whether it can be replayed.
     sql`SELECT data, rally_log IS NOT NULL AS replay, confirmed_by, confirmed_at, dup_ok FROM games WHERE club = ${code} AND deleted_at IS NULL ORDER BY ended_at DESC LIMIT 2000`,
     sql`SELECT data, deleted_at FROM games WHERE club = ${code} AND deleted_at > now() - interval '30 days' ORDER BY deleted_at DESC LIMIT 50`,
@@ -322,7 +330,8 @@ export default handler(async (req, res) => {
     sql`SELECT old_key, new_name FROM name_changes WHERE club = ${code} AND at > now() - interval '90 days' ORDER BY at DESC LIMIT 100`,
     sql`SELECT r.game_id, r.reaction, r.name FROM game_reactions r JOIN (SELECT id FROM games WHERE club = ${code} AND deleted_at IS NULL ORDER BY ended_at DESC, id LIMIT 2000) g ON g.id = r.game_id WHERE r.club = ${code} ORDER BY r.created_at ASC, r.name_key ASC`,
     upcomingNights(sql, code, now),
-    loadCuts(sql, code)
+    loadCuts(sql, code),
+    listLocations(sql, code)
   ]);
   const rxByGame = groupReactions(reactionRows);
   // Confirmation lives beside the game, never inside its data. With the club setting on, games nobody has confirmed are
@@ -350,6 +359,7 @@ export default handler(async (req, res) => {
     // Who has claimed a name (never the claim itself), plus pictures and self-reported DUPR numbers.
     players: roster.map(r => ({ name: r.name, claimed: r.claimed, ...(r.role ? { role: r.role } : {}), avatar: r.avatar || null, dupr: duprFrom(r.dupr_rating) })),
     nights,
+    locations,
     progress: progressFor(gamesIn.filter(g => counts(g, required)), cuts),
     ratings
   });

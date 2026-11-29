@@ -17,6 +17,7 @@
 //   delete        {id}                                      -> organizer: hide the event (its games stay in the record)
 //   sheet-fetch   {url}                                     -> organizer: reads a shared Google Sheet as CSV text (see _gsheet.js); answers {csv}. Creates nothing.
 //   refs          {id}                                      -> organizer: the private DUPR reference IDs typed in the imported sheet: {refs}
+//   set-location  {id, locationId|null}                     -> organizer: which of the club's saved locations it is played at (see _locations.js); new events take the club default unless create carries locationId
 //   public-logos  {id, on}                                  -> organizer: show or hide team logos on the public bracket page
 //   league-*      leagues and ladders (list and one: GET ?leagues=1, ?league=<id>); see _leagues.js for the actions
 // create may carry teamMeta ([{name, logo}] for each of its manual teams), publicLogos and refs ({player: DUPR ID}, reference only).
@@ -27,6 +28,8 @@ import { leagueGet, leagueAction, LEAGUE_ACTIONS } from './_leagues.js';
 import { newShareToken } from './_share.js';
 import { notify, roundMessages } from './_push.js';
 import { replyTagged } from './_sync.js';
+import { resolveLocationId } from './_locations.js';
+import { audit, organizerActor } from './_audit.js';
 import { fetchSheetCsv, sheetCsvUrl } from './_gsheet.js';
 import { refreshRatings, ratingsFor } from './_rating_store.js';
 import { ratingMap, divisionInputs, splitDivisions } from './_seeding.js';
@@ -45,7 +48,7 @@ function summary(row) {
   const e = row.data;
   const current = e.rounds.find(r => r.status !== 'done') || e.rounds[e.rounds.length - 1]; // for fixed teams every round exists from the start
   return { id: e.id, name: e.name, format: e.format, partners: e.partners, status: e.status, players: e.players.length, courts: e.courts,
-    round: current ? current.n : 0, roundsPlanned: e.roundsPlanned, stage: e.stage, division: e.division || null, champion: e.champion || null, createdAt: e.createdAt, updatedAt: e.updatedAt };
+    locationId: e.locationId || null, round: current ? current.n : 0, roundsPlanned: e.roundsPlanned, stage: e.stage, division: e.division || null, champion: e.champion || null, createdAt: e.createdAt, updatedAt: e.updatedAt };
 }
 
 // Reads an event, lets fn change it, and saves it only if nobody else saved first (the version number); otherwise
@@ -103,9 +106,11 @@ export default handler(async (req, res) => {
       const stored = await refreshRatings(sql, club).then(() => ratingsFor(sql, club));
       input.ratings = ratingMap(stored, (Array.isArray(input.players) ? input.players : []).map(cleanName).filter(Boolean));
     }
+    const locationId = await resolveLocationId(sql, code, input ? input.locationId : undefined); // not given: the club's default place; null: none
+    const place = ev => { if (locationId) ev.locationId = locationId; return ev; };
     if (input && input.divisions) {
       const made = divisionInputs(input, input.ratings, now).map((d, i) => {
-        try { return createEvent(d, now + i); } catch (e) { throw fail(e.status || 400, `${d.division.label}: ${e.message}`); }
+        try { return place(createEvent(d, now + i)); } catch (e) { throw fail(e.status || 400, `${d.division.label}: ${e.message}`); }
       });
       if (n + made.length > MAX_EVENTS) throw fail(400, `A club can keep up to ${MAX_EVENTS} events. Delete an old one first.`);
       for (const ev of made) {
@@ -114,7 +119,7 @@ export default handler(async (req, res) => {
       }
       return send(res, 201, { event: view(made[0]), events: made.map(view) });
     }
-    const event = createEvent(input, now);
+    const event = place(createEvent(input, now));
     const refs = cleanRefs(input && input.refs, event.players);
     await sql`INSERT INTO events (club, id, data, status, refs) VALUES (${code}, ${event.id}, ${JSON.stringify(event)}::jsonb, ${event.status}, ${Object.keys(refs).length ? JSON.stringify(refs) : null}::jsonb)`;
     await addToRoster(sql, code, event.players);
@@ -158,6 +163,14 @@ export default handler(async (req, res) => {
   }
   if (action === 'results-by') {
     const { event } = await mutate(sql, code, id, ev => setResultsBy(ev, body.who, now));
+    return send(res, 200, { event: view(event) });
+  }
+  if (action === 'set-location') { // where it is played: one of the club's saved places, or none
+    const [cur] = await sql`SELECT data->>'locationId' AS loc FROM events WHERE club = ${code} AND id = ${id} AND deleted_at IS NULL`;
+    if (!cur) throw fail(404, 'That event no longer exists.');
+    const locationId = await resolveLocationId(sql, code, body.locationId === undefined ? null : body.locationId, { keep: cur.loc });
+    const { event } = await mutate(sql, code, id, ev => { if (locationId) ev.locationId = locationId; else delete ev.locationId; ev.updatedAt = now; });
+    if ((cur.loc || null) !== locationId) await audit(sql, code, '', 'location-set', await organizerActor(club, body.ownerToken), { event: id, locationId: cur.loc || null }, { event: id, locationId });
     return send(res, 200, { event: view(event) });
   }
   if (action === 'public-logos') {

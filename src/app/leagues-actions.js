@@ -19,7 +19,7 @@ function lgCreate() {
   const s = lgScreen, f = s.form;
   if (f.busy) return;
   const units = f.mode === 'singles' ? f.players.length : Math.floor(f.players.length / 2);
-  const league = { kind: f.kind, name: f.name, season: f.season, mode: f.mode, players: f.players, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players' };
+  const league = { kind: f.kind, name: f.name, season: f.season, mode: f.mode, players: f.players, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players', locationId: f.locationId || null };
   if (f.kind === 'ladder') Object.assign(league, { jump: f.jump, decayDays: f.decayDays });
   else Object.assign(league, { divisions: f.divisions, legs: f.legs, move: f.divisions > 1 ? Math.min(f.move, lgMaxMove(units, f.divisions)) : 0, tiebreak: f.tiebreak.slice() });
   f.busy = true; f.error = ''; renderLeagues(true);
