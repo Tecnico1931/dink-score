@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { cleanName, nameKey } from './_names.js';
 import { cleanZone } from './_analytics.js';
 import { notify, vapidFromEnv } from './_push.js';
+import { listLocations, locationLine, resolveLocationId } from './_locations.js';
 
 export const NIGHT_ACTIONS = ['night-create', 'night-edit', 'night-cancel', 'night-delete', 'night-rsvp', 'night-remind'];
 export const MAX_NIGHTS = 50;
@@ -68,7 +69,10 @@ export function cleanAudience(raw) {
   throw fail(400, 'Choose who to remind: everyone, in & maybe, in only, or unanswered.');
 }
 
-export function formatNight(row, rsvpRows = []) {
+// `places` (optional): Map of the club's saved locations by id. A night with a saved place shows its name and address as `location`
+// (so reminders and the app say the same thing) and carries `locationId`; older nights keep their free text.
+export function formatNight(row, rsvpRows = [], places = null) {
+  const place = places && row.location_id ? places.get(row.location_id) : null;
   const list = rsvpRows.slice().sort((a, b) => {
     const ta = a.updated_at ? new Date(a.updated_at).getTime() : 0;
     const tb = b.updated_at ? new Date(b.updated_at).getTime() : 0;
@@ -82,7 +86,9 @@ export function formatNight(row, rsvpRows = []) {
     id: row.id,
     title: row.title,
     startsAt: Number(row.starts_at),
-    location: row.location || '',
+    location: place ? locationLine(place) + (row.location ? ' \u00b7 ' + row.location : '') : (row.location || ''),
+    locationId: row.location_id || null,
+    locationText: row.location || '',
     note: row.note || '',
     cap: row.cap == null ? null : Number(row.cap),
     status: row.status === 'cancelled' ? 'cancelled' : 'open',
@@ -157,22 +163,24 @@ async function loadFormattedNights(sql, code, rows) {
     if (!a) { a = []; grouped.set(r.night_id, a); }
     a.push(r);
   }
-  return rows.map(row => formatNight(row, grouped.get(row.id) || []));
+  const places = new Map((await listLocations(sql, code)).map(l => [l.id, l]));
+  return rows.map(row => formatNight(row, grouped.get(row.id) || [], places));
 }
 
 async function loadOneNight(sql, code, id) {
-  const [row] = await sql`SELECT id, title, starts_at, location, note, cap, status, reminded_at, reminder_count
+  const [row] = await sql`SELECT id, title, starts_at, location, location_id, note, cap, status, reminded_at, reminder_count
     FROM game_nights WHERE club = ${code} AND id = ${id}`;
   if (!row) return null;
   const rsvps = await sql`SELECT night_id, name_key, name, status, updated_at FROM game_night_rsvps
     WHERE club = ${code} AND night_id = ${id} ORDER BY updated_at ASC, lower(name) ASC`;
-  return formatNight(row, rsvps);
+  const places = new Map((await listLocations(sql, code)).map(l => [l.id, l]));
+  return formatNight(row, rsvps, places);
 }
 
 // Upcoming open nights shown on the main club payload (GET /api/club?code=...).
 export async function upcomingNights(sql, code, now = Date.now()) {
   const cutoff = now - UPCOMING_GRACE_MS;
-  const rows = await sql`SELECT id, title, starts_at, location, note, cap, status, reminded_at, reminder_count
+  const rows = await sql`SELECT id, title, starts_at, location, location_id, note, cap, status, reminded_at, reminder_count
     FROM game_nights WHERE club = ${code} AND status = 'open' AND starts_at >= ${cutoff}
     ORDER BY starts_at ASC, id ASC LIMIT 10`;
   return loadFormattedNights(sql, code, rows);
@@ -181,7 +189,7 @@ export async function upcomingNights(sql, code, now = Date.now()) {
 // Full list for the Game nights screen (GET /api/club?code=...&nights=1).
 export async function nightsGet(sql, club, { now = Date.now() } = {}) {
   const cutoff = now - PAST_WINDOW_MS;
-  const rows = await sql`SELECT id, title, starts_at, location, note, cap, status, reminded_at, reminder_count
+  const rows = await sql`SELECT id, title, starts_at, location, location_id, note, cap, status, reminded_at, reminder_count
     FROM game_nights WHERE club = ${club.code} AND starts_at >= ${cutoff}
     ORDER BY starts_at ASC, id ASC LIMIT 30`;
   return { nights: await loadFormattedNights(sql, club.code, rows), pushEnabled: !!vapidFromEnv() };
@@ -211,8 +219,9 @@ export async function nightAction(sql, club, body, req, { now = Date.now() } = {
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM game_nights WHERE club = ${code} AND status = 'open' AND starts_at >= ${now - UPCOMING_GRACE_MS}`;
     if (Number(n) >= MAX_NIGHTS) throw fail(400, `A club can schedule up to ${MAX_NIGHTS} upcoming game nights at once.`);
     const id = 'gn-' + randomBytes(6).toString('hex');
-    await sql`INSERT INTO game_nights (club, id, title, starts_at, location, note, cap)
-      VALUES (${code}, ${id}, ${input.title}, ${input.startsAt}, ${input.location}, ${input.note}, ${input.cap})`;
+    const locationId = await resolveLocationId(sql, code, (body.night || body).locationId); // not given: the club's default place; null: none
+    await sql`INSERT INTO game_nights (club, id, title, starts_at, location, location_id, note, cap)
+      VALUES (${code}, ${id}, ${input.title}, ${input.startsAt}, ${input.location}, ${locationId}, ${input.note}, ${input.cap})`;
     const night = await loadOneNight(sql, code, id);
     const vapid = vapidFromEnv();
     if (vapid) { // an invite never fails the scheduling: notify() swallows push errors, and so does a failed member lookup
@@ -229,11 +238,13 @@ export async function nightAction(sql, club, body, req, { now = Date.now() } = {
 
   if (action === 'night-edit') {
     await requireOrganizer(club, body.pin, req, body.ownerToken);
-    const [cur] = await sql`SELECT id, status FROM game_nights WHERE club = ${code} AND id = ${id}`;
+    const [cur] = await sql`SELECT id, status, location_id FROM game_nights WHERE club = ${code} AND id = ${id}`;
     if (!cur) throw fail(404, 'That game night no longer exists.');
     if (cur.status === 'cancelled') throw fail(409, 'That game night was cancelled.');
     const input = cleanNightInput(body.night || body, { now, edit: true });
-    await sql`UPDATE game_nights SET title = ${input.title}, starts_at = ${input.startsAt}, location = ${input.location},
+    const given = (body.night || body).locationId; // not given: the place stays as it is
+    const locationId = given === undefined ? (cur.location_id || null) : await resolveLocationId(sql, code, given, { keep: cur.location_id });
+    await sql`UPDATE game_nights SET title = ${input.title}, starts_at = ${input.startsAt}, location = ${input.location}, location_id = ${locationId},
       note = ${input.note}, cap = ${input.cap}, updated_at = now() WHERE club = ${code} AND id = ${id}`;
     return { status: 200, body: { ok: true, night: await loadOneNight(sql, code, id) } };
   }
@@ -269,7 +280,7 @@ export async function nightAction(sql, club, body, req, { now = Date.now() } = {
     }
     const key = nameKey(targetName);
     if (status === 'none') {
-      const [cur] = await sql`SELECT id, status FROM game_nights WHERE club = ${code} AND id = ${id}`;
+      const [cur] = await sql`SELECT id, status, location_id FROM game_nights WHERE club = ${code} AND id = ${id}`;
       if (!cur) throw fail(404, 'That game night no longer exists.');
       if (cur.status === 'cancelled') throw fail(409, 'That game night was cancelled.');
       await sql`DELETE FROM game_night_rsvps WHERE club = ${code} AND night_id = ${id} AND name_key = ${key}`;
@@ -307,7 +318,7 @@ export async function nightAction(sql, club, body, req, { now = Date.now() } = {
     if (!vapid) {
       return { status: 200, body: { ok: false, enabled: false, sent: 0, message: 'Notifications are not set up on this server yet.' } };
     }
-    const [row] = await sql`SELECT id, title, starts_at, location, note, cap, status, reminded_at, reminder_count
+    const [row] = await sql`SELECT id, title, starts_at, location, location_id, note, cap, status, reminded_at, reminder_count
       FROM game_nights WHERE club = ${code} AND id = ${id}`;
     if (!row) throw fail(404, 'That game night no longer exists.');
     if (row.status === 'cancelled') throw fail(409, 'That game night was cancelled.');
@@ -333,7 +344,8 @@ export async function nightAction(sql, club, body, req, { now = Date.now() } = {
       sql`SELECT name, name_key FROM roster WHERE club = ${code} AND claim_hash IS NOT NULL AND blocked_at IS NULL`,
       sql`SELECT name_key, name, status FROM game_night_rsvps WHERE club = ${code} AND night_id = ${id}`
     ]);
-    const messages = nightReminderMessages(row, members, rsvps, { audience, tz, now });
+    const place = row.location_id ? (await listLocations(sql, code)).find(l => l.id === row.location_id) : null; // the saved place, in words, like the card shows it
+    const messages = nightReminderMessages(place ? { ...row, location: locationLine(place) } : row, members, rsvps, { audience, tz, now });
     const sent = await notify(sql, code, messages, vapid);
     if (sent > 0) {
       await sql`UPDATE game_nights SET reminded_at = now(), reminder_count = reminder_count + 1, updated_at = now() WHERE club = ${code} AND id = ${id}`;

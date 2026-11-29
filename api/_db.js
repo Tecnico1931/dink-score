@@ -496,6 +496,26 @@ export function ensureSchema() {
         FOREIGN KEY (club, night_id) REFERENCES game_nights(club, id) ON DELETE CASCADE
       )`;
       await q`CREATE INDEX IF NOT EXISTS game_night_rsvps_club_name ON game_night_rsvps (club, name_key)`;
+      // Saved venues for a club (see _locations.js): club venue addresses, not personal data. Archived, never deleted, so old events keep their place. Cascades with the club.
+      await q`CREATE TABLE IF NOT EXISTS club_locations (
+        club text NOT NULL REFERENCES clubs(code) ON DELETE CASCADE,
+        id text NOT NULL,
+        name text NOT NULL,
+        address text NOT NULL DEFAULT '',
+        map_url text NOT NULL DEFAULT '',
+        lat double precision,
+        lng double precision,
+        courts int,
+        note text NOT NULL DEFAULT '',
+        position int NOT NULL DEFAULT 0,
+        is_default boolean NOT NULL DEFAULT false,
+        archived_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (club, id)
+      )`;
+      await q`CREATE UNIQUE INDEX IF NOT EXISTS club_locations_default ON club_locations (club) WHERE is_default`;
+      await q`ALTER TABLE game_nights ADD COLUMN IF NOT EXISTS location_id text`; // a saved place (club_locations.id); null = none (the free-text `location` is what older nights show)
       // Short-lived "ask an organizer to approve" requests (see _approvals.js). Only a hash of the asking phone's key is kept. Cascades with the club.
       // Calendar sync (see _calendarfeeds.js): the club's time zone (league times are wall clock), a random salt for event ids, and one
       // subscribable feed per club ('club') or player ('p:<name key>'). Only a hash of the link's token is kept. Cascades with the club.

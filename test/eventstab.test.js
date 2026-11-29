@@ -19,8 +19,9 @@ function makeNight(i, over = {}) {
 }
 
 function renderGnTab({ nights = [], org = false, hasPin = true } = {}) {
-  const src = mod('game-nights');
+  const src = mod('locations') + '\n' + mod('game-nights');
   const g = {
+    document: { addEventListener() {} },
     API_OK: true,
     DAY: 864e5,
     club: { code: 'ABC123', name: 'Sunny Courts', hasPin },
@@ -60,6 +61,9 @@ function renderEventsTab({ org = false, leagues = [], events = [] } = {}) {
     evTabCard: e => `<article class="ev-card">${esc(e.name)}</article>`,
     gnTabHTML: () => '<section class="ev-sec">gn</section>',
     evTabStandingsHTML: () => '',
+    locKeep: () => true,
+    locFilterHTML: () => '',
+    locFilter: '',
     esc
   };
   const keys = Object.keys(g);

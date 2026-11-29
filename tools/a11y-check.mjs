@@ -49,7 +49,7 @@ for (const [mode, opt] of states) {
   await page.evaluateOnNewDocument(o => { try { if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
   await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
   await audit(page, `${mode}: first-run tour`, report, '.tour');
-  await page.evaluate(() => localStorage.setItem('pb.tutorialSeen', 'true')); await page.evaluate(() => localStorage.setItem('pb.newsSeen', '"2026-11-25"')); await page.reload({ waitUntil: 'networkidle0' }); await sleep(300);
+  await page.evaluate(() => localStorage.setItem('pb.tutorialSeen', 'true')); await page.evaluate(() => localStorage.setItem('pb.newsSeen', '"2026-11-29"')); await page.reload({ waitUntil: 'networkidle0' }); await sleep(300);
   await audit(page, `${mode}: home`, report);
   for (const tab of ['leaders', 'history', 'rules']) { await page.click(`[data-tab="${tab}"]`); await sleep(250); await audit(page, `${mode}: ${tab}`, report); }
   await page.click('[data-tab="play"]'); await sleep(200);
@@ -91,7 +91,7 @@ for (const [mode, opt] of states) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: colorScheme }]);
-    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-25"'); } catch {} });
+    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); } catch {} });
     await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
     await page.evaluate(() => {
       const now = Date.now(), H = 36e5, rows = [['Ana', 3, 0, 12], ['Ben', 2, 1, 4], ['Cy', 1, 2, -6]].map(([name, wins, losses, diff], i) => ({ rank: i + 1, name, played: wins + losses, wins, losses, diff, members: [name] }));
@@ -121,7 +121,7 @@ for (const [mode, opt] of states) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: opt.colorScheme }]);
-    await page.evaluateOnNewDocument(o => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-25"'); if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
+    await page.evaluateOnNewDocument(o => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
     await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
     await page.evaluate(() => {
       club = { code: 'ABC123', name: 'Check club', hasPin: true, rewards: true, mysteryBox: true }; me[club.code] = { name: 'Ana', token: 't'.repeat(48) };
@@ -335,7 +335,7 @@ for (const [mode, opt] of states) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: colorScheme }]);
-    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-25"'); } catch {} });
+    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); } catch {} });
     await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
     await page.click('[data-act="new-open"]'); await sleep(300);
     for (const [i, n] of ['Ana', 'Ben', 'Cy', 'Di'].entries()) await page.type(`#name-${i >> 1}-${i & 1}`, n);
@@ -354,7 +354,7 @@ for (const [mode, opt] of states) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: colorScheme }]);
-    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-25"'); } catch {} });
+    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); } catch {} });
     await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
     await page.click('[data-act="new-open"]'); await sleep(300);
     for (const [i, n] of ['Ana', 'Ben', 'Cy', 'Di'].entries()) await page.type(`#name-${i >> 1}-${i & 1}`, n);
@@ -376,7 +376,7 @@ for (const [mode, opt] of states) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: opt.colorScheme }]);
-    await page.evaluateOnNewDocument(o => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-25"'); if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
+    await page.evaluateOnNewDocument(o => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
     await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
     await page.evaluate(() => {
       club = { code: 'K7P2QX', name: 'Preview Club', hasPin: true };
@@ -407,7 +407,7 @@ for (const [mode, opt] of states) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: opt.colorScheme }]);
-    await page.evaluateOnNewDocument(o => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-25"'); if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
+    await page.evaluateOnNewDocument(o => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); if (o) localStorage.setItem('pb.display', JSON.stringify({ outdoor: 1, large: 1 })); } catch {} }, opt.outdoor);
     await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
     await page.click('[data-act="me-open"]'); await sleep(250);
     await page.click('[data-act="settings-open"]'); await sleep(300);
@@ -459,6 +459,38 @@ for (const [mode, opt] of states) {
         if (over.length) report.push({ label: `settings sheet theme picker: reflow at ${w}px`, axe: [], extra: over.map(n => ({ kind: 'text', name: 'overflows sideways: ' + n, px: 0 })) });
       }
     }
+    await ctx.close();
+  }
+}
+{ // Saved locations: the organizer's list and form, the game night picker and the Events tab with the place link and the filter (stubbed club, nothing is sent).
+  for (const colorScheme of ['light', 'dark']) {
+    const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
+    await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: colorScheme }]);
+    await page.evaluateOnNewDocument(() => { try { localStorage.setItem('pb.tutorialSeen', 'true'); localStorage.setItem('pb.newsSeen', '"2026-11-29"'); } catch {} });
+    await page.goto(base, { waitUntil: 'networkidle0' }); await sleep(400);
+    await page.evaluate(() => {
+      club = { code: 'K7P2QX', name: 'Preview Club', hasPin: true };
+      clubs = [{ code: 'K7P2QX', name: 'Preview Club' }];
+      owners[club.code] = 'a'.repeat(48);
+      const place = (n, name, extra) => Object.assign({ id: 'loc-' + String(n).repeat(12), name, address: '', mapUrl: '', lat: null, lng: null, courts: null, note: '', isDefault: false, archived: false }, extra);
+      const riverside = place(1, 'Riverside Courts', { address: '12 Park Road, Springfield', courts: 4, note: 'Free parking behind the gym', isDefault: true });
+      const dome = place(2, 'Dome', { lat: 40.7128, lng: -74.006, courts: 2 }), old = place(3, 'Old hall', { archived: true });
+      clubData = { code: 'K7P2QX', games: [], deleted: [], roster: ['Ana', 'Ben', 'Cy', 'Di'], locations: [riverside, dome, old],
+        nights: [{ id: 'n1', title: 'Friday open play', startsAt: Date.now() + 864e5, status: 'open', counts: { in: 4, maybe: 1, out: 0 }, rsvps: { in: ['Ana'], maybe: [], out: [] }, location: 'Riverside Courts, 12 Park Road, Springfield', locationId: riverside.id, locationText: '' }] };
+      evSummary = [{ id: 'e1', name: 'Friday round robin', format: 'roundrobin', partners: 'rotating', status: 'live', players: 4, courts: 1, round: 1, roundsPlanned: 3, locationId: dome.id }];
+      clubSheet = { view: 'locations', from: 'club', error: '', msg: '', busy: false }; renderClub();
+    });
+    await sleep(300);
+    await audit(page, `locations list (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { locAct('new', {}); }); await sleep(250);
+    await audit(page, `location form (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { clubSheet = null; renderClub(); gnFormOpen(null); }); await sleep(250);
+    await audit(page, `game night form with location picker (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { clubSheet = null; renderClub(); tab = 'events'; evTab.code = club.code; evTab.at = Date.now(); evTab.leagues = [{ id: 'l1', kind: 'league', name: 'Winter league', season: 'Season 1', mode: 'singles', status: 'live', entries: 4, divisions: 1, played: 0, matches: 6, locationId: 'loc-' + '1'.repeat(12) }]; render(); }); await sleep(300);
+    await audit(page, `Events tab with places and filter (${colorScheme})`, report, 'main');
+    await page.evaluate(() => { evScreen = { view: 'detail', id: 'e1', event: { id: 'e1', name: 'Friday round robin', format: 'roundrobin', partners: 'rotating', status: 'live', players: ['Ana', 'Ben', 'Cy', 'Di'], courts: 1, target: 11, scoring: 'sideout', winBy: 2, rounds: [], roundsPlanned: 3, locationId: 'loc-' + '2'.repeat(12), standings: [] }, error: '' }; document.querySelector('.ev-screen')?.remove(); const w = document.createElement('div'); w.innerHTML = locDetailHTML('event-set', 'loc-' + '2'.repeat(12), true); w.id = 'loc-detail'; document.body.appendChild(w); }); await sleep(150);
+    await audit(page, `event place card with picker (${colorScheme})`, report, '#loc-detail');
     await ctx.close();
   }
 }

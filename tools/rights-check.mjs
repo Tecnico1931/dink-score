@@ -70,6 +70,7 @@ ok(await call(games, 'POST', { body: { code, react: 'g-one', reaction: 'fire', p
 const ev = ok(await call(events, 'POST', { body: { code, action: 'create', ...ORG, event: { name: 'Friday round robin', format: 'roundrobin', rotation: 'auto', courts: 1, players: ['Ana', 'Ben', 'Cy', 'Di'], seed: 'r' } } }), 201).event;
 ok(await call(events, 'POST', { body: { code, action: 'league-create', ...ORG, league: { kind: 'ladder', name: 'Ladder', mode: 'singles', players: ['Ana', 'Ben', 'Cy', 'Di'] } } }), 201);
 const gn = ok(await C('night-create', { ...ORG, night: { title: 'Tuesday play', startsAt: Date.now() + 864e5, location: 'Court 1', cap: 8 } }), 201).night;
+ok(await C('location-add', { ...ORG, location: { name: 'Rights Hall', address: '1 Example Road', courts: 2 } }), 201); // a club venue: in the club export, deleted with the club, not part of any player's data
 ok(await C('night-rsvp', { id: gn.id, status: 'in', playerName: 'Ana', playerToken: tok.Ana }));
 ok(await C('night-rsvp', { id: gn.id, status: 'maybe', playerName: 'Ben', playerToken: tok.Ben }));
 ok(await C('cal-player', { op: 'make', playerName: 'Ana', playerToken: tok.Ana })); // calendar feeds: Ana's own and the club's (only hashes are stored; see calendar-check.mjs)
@@ -111,6 +112,7 @@ await step('player export: only the phone that holds the name gets it, and it ha
   assert.equal(d.events.length, 1);
   assert.equal(d.leagues.length, 1);
   assert.equal(d.gameNights.length, 1);
+  assert.ok(!text(d).includes('Rights Hall'), 'a player export has no club venues');
   assert.equal(d.gameNights[0].rsvp, 'in');
   assert.deepEqual(d.calendarFeed.active, true, 'whether they have a calendar link (never the link itself)');
   assert.deepEqual(d.rewardsLedger.map(e => [e.id, e.amount]).sort(), [['box:rights0001', -7], ['boxref:rights0001', 4], ['day:2026-01-05', 1], ['pass:2026-Q1:1', 2]], 'their own rewards ledger (including box spend/refund and season pass claims), not anyone else\'s');
@@ -200,6 +202,7 @@ await step('club export: organizers only (PIN or creating phone); players, stran
   assert.equal(viaOwner.events.length, 1);
   assert.equal(viaOwner.leagues.length, 1);
   assert.equal(viaOwner.gameNights.length, 1);
+  assert.deepEqual(viaOwner.locations.map(l => [l.name, l.address, l.courts]), [['Rights Hall', '1 Example Road', 2]], 'the venues travel with the club export');
   assert.deepEqual(viaOwner.gameNights[0].rsvps.map(r => r.name), ['Ben']);
   assert.deepEqual(viaOwner.players.map(p => p.name).sort(), ['=SUM(1+1)', 'Ben', 'Cy']);
   assert.equal(text(viaOwner.games.map(g => g.id)), text(viaPin.games.map(g => g.id)));
@@ -283,7 +286,7 @@ await step('delete club: once the window has passed everything is removed, and t
   await pg.query(`UPDATE clubs SET delete_at = now() - interval '1 minute' WHERE name = 'Rights check club'`);
   assert.equal((await W({ action: 'watch-state' }, { authorization: 'Bearer ' + watchToken })).status, 401, 'once the window has passed the watch is refused too');
   assert.equal((await call(club, 'GET', { query: '?code=' + code })).status, 404);
-  for (const t of ['clubs', 'games', 'game_reactions', 'roster', 'events', 'leagues', 'game_nights', 'game_night_rsvps', 'live_games', 'account_identities', 'club_aliases', 'watch_links', 'watch_offers', 'club_seasons', 'organizer_devices', 'reward_ledger', 'reward_items', 'calendar_feeds']) {
+  for (const t of ['clubs', 'games', 'game_reactions', 'roster', 'events', 'leagues', 'game_nights', 'game_night_rsvps', 'club_locations', 'live_games', 'account_identities', 'club_aliases', 'watch_links', 'watch_offers', 'club_seasons', 'organizer_devices', 'reward_ledger', 'reward_items', 'calendar_feeds']) {
     const n = (await pg.query(`SELECT count(*)::int AS n FROM ${t} WHERE ${t === 'clubs' ? 'code' : 'club'} <> '${other.club.code}'`)).rows[0].n;
     assert.equal(n, 0, t + ' still has rows from the deleted club');
   }

@@ -1622,6 +1622,19 @@ html.dsp-lock #app, html.dsp-lock #tabs { display: none; } /* the app behind the
 .gn-when { font-size: 14px; font-weight: 600; color: var(--muted); margin-top: 2px; }
 .gn-rel { color: var(--ink); font-weight: 700; }
 .gn-loc { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+/* Saved locations: a place line with an Open in Maps link, the picker, and the organizer's list. Links and buttons keep a 44 px target. */
+.loc-line { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.loc-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; margin: 0 -6px; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.loc-card { display: flex; flex-direction: column; gap: 6px; }
+.loc-where { display: flex; flex-direction: column; gap: 2px; }
+.loc-select { min-height: 44px; }
+.loc-filter { margin: 0 0 8px; }
+.loc-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.loc-row { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 20px; background: var(--surface-2); }
+.loc-row.is-off { opacity: .8; }
+.loc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 17px; }
+.loc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.loc-btn { min-height: 44px; min-width: 44px; padding: 8px 14px; }
 .gn-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
 .gn-preview { margin: 0; overflow-wrap: anywhere; }
 .gn-rsvp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
@@ -1845,7 +1858,7 @@ const Heal = (() => {
   function clubData(d, code) {
     if (!isObj(d) || typeof d.code !== 'string' || (code && d.code !== code)) return null;
     if (num(d.v) !== null && d.v > SCHEMA) return null;
-    return Object.assign({}, d, { v: SCHEMA, games: games(d.games).ok, deleted: games(d.deleted).ok, roster: strs(d.roster), players: list(d.players, player).ok, nights: Array.isArray(d.nights) ? d.nights.filter(n => isObj(n) && typeof n.id === 'string' && typeof n.title === 'string') : [], progress: isObj(d.progress) ? d.progress : null, ratings: isObj(d.ratings) ? d.ratings : null, at: num(d.at) === null ? 0 : d.at });
+    return Object.assign({}, d, { v: SCHEMA, games: games(d.games).ok, deleted: games(d.deleted).ok, roster: strs(d.roster), players: list(d.players, player).ok, nights: Array.isArray(d.nights) ? d.nights.filter(n => isObj(n) && typeof n.id === 'string' && typeof n.title === 'string') : [], locations: Array.isArray(d.locations) ? d.locations.filter(l => isObj(l) && /^loc-[0-9a-f]{12}$/.test(String(l.id)) && typeof l.name === 'string') : [], progress: isObj(d.progress) ? d.progress : null, ratings: isObj(d.ratings) ? d.ratings : null, at: num(d.at) === null ? 0 : d.at });
   }
   const names = () => [['', ''], ['', '']];
   function setup(s, defaults) {
@@ -3020,6 +3033,8 @@ function renderClub() {
     body = myGamesHTML(c);
   } else if (c.view === 'board' && club) {
     body = boardHTML(c);
+  } else if ((c.view === 'locations' || c.view === 'location-form') && club && locCanOrg()) {
+    body = locSheetHTML(c);
   } else if ((c.view === 'nights' || c.view === 'night-form' || c.view === 'night-remind') && club) {
     body = gnSheetHTML(c);
   } else if (c.view === 'season-end' && club) {
@@ -3277,11 +3292,11 @@ function eventsTabView() {
   if (!evTab.busy && Date.now() - evTab.at > 30000) setTimeout(evTabLoad, 0);
   const org = canOrganize(), loading = !evTab.at;
   const section = (id, title, more, make, body) => `<section class="ev-sec" aria-labelledby="${id}"><div class="sec-head"><h2 id="${id}">${title}</h2>${more}</div>${make}${body}</section>`;
-  const evs = loading ? null : evSummary.slice(0, 5), lgs = evTab.leagues && evTab.leagues.slice(0, 5);
-  const evBody = evs === null ? skel(2, true) : evs.length ? evs.map(e => evTabCard(e, 'event', org)).join('') : '<p class="note">No events yet. An organizer can run a round robin or a bracket.</p>';
-  const lgBody = lgs == null ? (loading ? skel(1, true) : '') : lgs.length ? lgs.map(e => evTabCard(e, 'league', org)).join('') : '<p class="note">No leagues or ladders yet.</p>';
+  const evs = loading ? null : evSummary.filter(locKeep).slice(0, 5), lgs = evTab.leagues && evTab.leagues.filter(locKeep).slice(0, 5), picked = !!locFilter;
+  const evBody = evs === null ? skel(2, true) : evs.length ? evs.map(e => evTabCard(e, 'event', org)).join('') : `<p class="note">${picked ? 'No events at this location.' : 'No events yet. An organizer can run a round robin or a bracket.'}</p>`;
+  const lgBody = lgs == null ? (loading ? skel(1, true) : '') : lgs.length ? lgs.map(e => evTabCard(e, 'league', org)).join('') : `<p class="note">${picked ? 'No leagues or ladders at this location.' : 'No leagues or ladders yet.'}</p>`;
   const allBtn = (act, label) => `<button type="button" class="link" ${act}>${label}</button>`;
-  return `${gnTabHTML()}${evTabStandingsHTML()}
+  return `${locFilterHTML()}${gnTabHTML()}${evTabStandingsHTML()}
     ${evTab.err ? `<p class="err" role="alert">${esc(evTab.err)}</p>` : ''}
     ${section('evt-h', 'Events', allBtn('data-ev="open-list"', 'All events'), org ? '<button type="button" class="btn btn-soft block" data-ev="tab-new">New event</button>' : '', evBody)}
     ${section('lgt-h', 'Leagues and ladders', allBtn('data-lg="open"', 'All leagues'), org ? '<button type="button" class="btn btn-soft block" data-lg="tab-new">New league</button>' : '', lgBody)}`;
@@ -3291,7 +3306,7 @@ function evTabCard(e, kind, org) {
   const lg = kind === 'league', id = esc(e.id), key = kind + e.id, armed = evTab.arm === key, elim = !lg && evElim(e);
   const what = lg ? (e.kind === 'ladder' ? 'Ladder' : 'Table') : elim ? 'Open' : 'Standings';
   const attr = lg ? 'data-lg' : 'data-ev';
-  return `<article class="ev-card" aria-label="${esc(e.name)}">${lg ? lgItemBody(e) : evItemBody(e)}
+  return `<article class="ev-card" aria-label="${esc(e.name)}">${lg ? lgItemBody(e, true) : evItemBody(e, true)}
     <div class="ev-actions"><button type="button" class="btn btn-soft ev-small" ${attr}="tab-open" data-id="${id}" aria-label="${what}: ${esc(e.name)}">${what}</button>${elim ? `<button type="button" class="btn btn-soft ev-small" data-ev="tab-bracket" data-id="${id}" aria-label="Bracket: ${esc(e.name)}">Bracket</button>` : ''}${org ? `<button type="button" class="btn ${armed ? 'btn-ink' : 'btn-soft'} ev-small" ${attr}="tab-tv" data-id="${id}" aria-label="${armed ? 'Make a public link and open it' : lg ? 'Open the public page for a big screen' : 'Open the TV view'}: ${esc(e.name)}">${armed ? 'Tap again to share' : 'TV'}</button>` : ''}</div>
     ${armed ? `<p class="note" role="status">This makes a public link anyone can open: names and scores only, nobody can change anything.</p>` : ''}</article>`;
 }
@@ -5684,7 +5699,7 @@ const otCan = () => !!club && (isCreator() || (club.hasPin && hasOrganizer()));
 // waiting (n > 0) come first, the rest keep their listed order. `go` is the data attribute the row's button carries (null: nothing to tap).
 function otItems(s) {
   const num = v => Math.max(0, Number(v) || 0), plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const q = num(s.requests), h = num(s.held), d = num(s.dupes), u = num(s.undoable), nn = num(s.nights), ev = num(s.liveEvents), pl = num(s.players);
+  const q = num(s.requests), h = num(s.held), d = num(s.dupes), u = num(s.undoable), nn = num(s.nights), nl = num(s.locations), ev = num(s.liveEvents), pl = num(s.players);
   const rows = [
     { id: 'requests', title: 'Requests', n: q, go: null, hint: q ? `${plural(q, 'phone wants', 'phones want')} to link to a player` : 'Nobody is waiting to link a phone' },
     { id: 'approve', title: 'Approve games', n: h, go: null, hint: h ? `${plural(h, 'game is', 'games are')} held out of ratings until approved` : s.requireConfirmation ? 'No games are waiting' : 'Every game counts now' },
@@ -5692,6 +5707,7 @@ function otItems(s) {
     { id: 'members', title: 'Members and roles', go: 'data-act="members-open"', hint: `${plural(pl, 'player', 'players')}, who is an organizer, removals` },
     { id: 'undo', title: 'Undo a change', go: 'data-act="members-open"', hint: u ? `${plural(u, 'change', 'changes')} you can undo` : 'Role changes, renames and reward changes, for 7 days' },
     { id: 'history', title: 'Game history', go: 'data-act="audit-open"', hint: 'Who changed or deleted what' },
+    { id: 'locations', title: 'Locations', go: 'data-loc="open" data-loc-from="club"', hint: nl ? `${nl} saved place${nl === 1 ? '' : 's'}` : 'Where the club plays: courts, address, map link' },
     { id: 'nights', title: 'Game nights', go: 'data-gn="open" data-gn-from="club"', hint: nn ? `${nn} upcoming` : 'Schedule one and see who is coming' },
     { id: 'events', title: 'Events and leagues', go: 'data-act="ot-events"', hint: ev ? `${plural(ev, 'event is', 'events are')} live` : 'Tournaments, round robins and leagues' },
     { id: 'pin', title: s.hasPin ? 'Organizer PIN' : 'Set an organizer PIN', go: 'data-act="pin-set-open"', hint: s.hasPin ? 'Change it, or lock this phone from the club screen' : 'Without one, anyone with the club code can delete games' },
@@ -5720,6 +5736,7 @@ function otState(c) {
     held: otHeld().length,
     dupes: ((clubData && clubData.dupes) || []).length,
     nights: gnUpcoming().length,
+    locations: locList().length,
     liveEvents: evSummary.filter(e => e.status === 'live').length,
     players: clubPlayers().length,
     undoable: md ? (md.audit || []).filter(a => a.undoable && !a.undone).length : known ? otReq.undoable : 0,
@@ -5837,7 +5854,8 @@ function gnDefaultDraft(night) {
     title: night ? night.title : '',
     date: `${d.getFullYear()}-${gnPad2(d.getMonth() + 1)}-${gnPad2(d.getDate())}`,
     time: `${gnPad2(d.getHours())}:${gnPad2(d.getMinutes())}`,
-    location: night ? (night.location || '') : '',
+    location: night ? (night.locationText != null ? night.locationText : (night.location || '')) : '',
+    locationId: night ? (night.locationId || null) : (locDefaultId() || null),
     cap: night && night.cap != null ? String(night.cap) : '',
     note: night ? (night.note || '') : ''
   };
@@ -5913,7 +5931,7 @@ function gnHomeHTML() {
   return `<section class="card gn-home" aria-labelledby="gn-home-h">
     <div class="sec-head"><h2 id="gn-home-h" class="h-sub">Next game night</h2><button type="button" class="link" data-gn="open">${list.length > 1 ? `See all (${list.length})` : 'Details'}</button></div>
     <div class="gn-head"><div><div class="gn-title">${esc(n.title)}</div><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
-    ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
+    ${locNightHTML(n)}
     ${gnRsvpBarHTML(n, false)}
     ${calAddHTML(calNightItem(n))}
     <p class="note gn-preview">${esc(preview)}</p>
@@ -5923,13 +5941,13 @@ function gnHomeHTML() {
 // The Events tab: upcoming game nights with In / Maybe / Out, and the organizer's button to schedule one.
 function gnTabHTML() {
   if (!club || !API_OK) return '';
-  const list = gnUpcoming(), org = gnCanOrg(), actLabel = org ? 'Manage' : 'Details';
+  const list = gnUpcoming().filter(locKeep), org = gnCanOrg(), actLabel = org ? 'Manage' : 'Details';
   const cards = list.slice(0, 3).map(n => {
     const w = gnWhenParts(n.startsAt), inNames = (n.rsvps && n.rsvps.in) || [];
     const preview = inNames.length ? `In: ${inNames.slice(0, 6).join(', ')}${inNames.length > 6 ? ` +${inNames.length - 6} more` : ''}` : 'Be the first to say you\'re in.';
     return `<article class="card gn-home" aria-label="${esc(n.title)}">
       <div class="gn-head"><div class="gn-head-main"><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div><div class="gn-head-end"><button type="button" class="link gn-card-act" data-gn="open" aria-label="${actLabel}: ${esc(n.title)}">${actLabel}</button>${gnCapBadgeHTML(n)}</div></div>
-      ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
+      ${locNightHTML(n)}
       ${gnRsvpBarHTML(n, false)}
       ${calAddHTML(calNightItem(n))}
       <p class="note gn-preview">${esc(preview)}</p>
@@ -6048,7 +6066,7 @@ async function gnFormSave() {
     const payload = Object.assign({
       code: club.code, action,
       ...(clubSheet.editing ? { id: d.id } : {}),
-      night: { title, startsAt, location: String(d.location || '').trim(), note: String(d.note || '').trim(), cap },
+      night: { title, startsAt, location: String(d.location || '').trim(), locationId: d.locationId || null, note: String(d.note || '').trim(), cap },
       ...(clubSheet.editing ? {} : { tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })() })
     }, adminCreds());
     const res = await api('club', { method: 'POST', body: JSON.stringify(payload) });
@@ -6154,7 +6172,7 @@ function gnCardHTML(n, c, org, isPast) {
     : `<div class="gn-org-row"><button type="button" class="btn ${c.armedDelete === n.id ? 'btn-line-danger' : 'btn-soft'} gn-sm" data-gn="delete" data-id="${esc(n.id)}" ${c.busy ? 'disabled' : ''}>${c.armedDelete === n.id ? 'Tap again to remove' : 'Remove'}</button></div>`;
   return `<article class="gn-card${n.status === 'cancelled' ? ' is-off' : ''}">
     <div class="gn-head"><div><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel && !isPast ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
-    ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
+    ${locNightHTML(n)}
     ${n.note ? `<p class="gn-note">${esc(n.note)}</p>` : ''}
     ${open ? calAddHTML(calNightItem(n)) : ''}
     ${open ? gnRsvpBarHTML(n, c.busy) : `<div class="gn-counts-row"><span><b>${n.counts.in}</b> In</span><span><b>${n.counts.maybe}</b> Maybe</span><span><b>${n.counts.out}</b> Out</span></div>`}
@@ -6175,7 +6193,8 @@ function gnSheetHTML(c) {
           <div><label class="lab" for="gn-date">Date</label><input id="gn-date" class="field-input" data-gn-in="date" type="date" required value="${esc(d.date)}"></div>
           <div><label class="lab" for="gn-time">Start time</label><input id="gn-time" class="field-input" data-gn-in="time" type="time" required value="${esc(d.time)}"></div>
         </div>
-        <label class="lab" for="gn-loc">Location or courts (optional)</label>
+        ${locPickHTML('night', d.locationId || '', 'Location')}
+        <label class="lab" for="gn-loc">${locList().length ? 'Courts or other details (optional)' : 'Location or courts (optional)'}</label>
         <input id="gn-loc" class="field-input" data-gn-in="location" maxlength="80" autocomplete="off" placeholder="West Park, Courts 1–3" value="${esc(d.location)}">
         <label class="lab" for="gn-cap">Player limit (optional)</label>
         <span id="gn-cap-hint" class="note">Leave blank for no cap. Once full, others can still mark Maybe or Out.</span>
@@ -6246,6 +6265,185 @@ function gnAct(act, ds) {
   }
 }
 /*MODULE-END:game-nights*/
+/*MODULE-START:locations*/
+/* ---------- club locations (api/_locations.js via api/club.js) ---------- */
+// The club's saved venues. An organizer manages them in the club sheet (Locations); game nights, events and league fixtures pick one.
+// Only a place's id is kept on those; the name, address and "Open in Maps" link are read from the club's list, so renaming a place shows everywhere.
+/*LOC-PURE-START*/
+// The same rules as api/_locations.js (mapsUrl, locationLine): no key, no call to any service, a plain link the phone's maps app opens. test/locations.test.js keeps the two together.
+const locMapsUrl = l => {
+  if (!l) return '';
+  if (l.mapUrl) return l.mapUrl;
+  const q = l.lat != null && l.lng != null ? l.lat + ',' + l.lng : [l.address, l.name].find(Boolean);
+  return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+};
+const locLine = l => { if (!l) return ''; const n = l.name || '', a = l.address || ''; return a && !a.toLowerCase().startsWith(n.toLowerCase()) ? n + ', ' + a : (a || n); };
+/*LOC-PURE-END*/
+const locList = () => (clubData && Array.isArray(clubData.locations) && clubData.locations) || [];
+const locById = id => (id ? locList().find(l => l.id === id) || null : null);
+const locDefaultId = () => (locList().find(l => l.isDefault && !l.archived) || {}).id || '';
+const locCanOrg = () => gnCanOrg();
+const locCall = body => api('club', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, adminCreds())) });
+let locFilter = ''; // the Events view: '' every place, '-' no place, or a location id (this phone only, this visit)
+
+// A saved place on a card or detail sheet: "Name, address · Open in Maps". With no saved place, an older free-text place is shown as it was typed.
+function locLineHTML(id, fallback, extra) {
+  const l = locById(id);
+  if (!l) return fallback ? `<span class="loc-line">${esc(fallback)}</span>` : '';
+  const url = locMapsUrl(l);
+  return `<span class="loc-line">${esc(locLine(l))}${extra ? ' \u00b7 ' + esc(extra) : ''}${/^https:\/\//.test(url) ? ` · <a class="loc-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>` : ''}</span>`;
+}
+// "Where" for a new item or one being changed: the club's active places, plus the one it already has. ctx says what the choice is for (see locPick).
+function locPickHTML(ctx, value, label, none) {
+  const list = locList().filter(l => !l.archived || l.id === value);
+  if (!list.length) return '';
+  const id = 'loc-pick-' + ctx.replace(/[^a-z0-9]+/gi, '-');
+  return `<div class="field"><label class="lab" for="${id}">${esc(label || 'Location')}</label><select id="${id}" class="field-input loc-select" data-loc-pick="${esc(ctx)}"><option value="">${esc(none || 'No location')}</option>${list.map(l => `<option value="${esc(l.id)}"${l.id === value ? ' selected' : ''}>${esc(l.name)}${l.archived ? ' (archived)' : ''}</option>`).join('')}</select></div>`;
+}
+// Just the place's name, for a card that is itself a button (a link cannot sit inside one).
+const locNameHTML = id => { const l = locById(id); return l ? `<span class="loc-line">${esc(l.name)}</span>` : ''; };
+// A game night's place on its card: the saved place (with its link), then whatever was typed beside it; an older night shows its typed text.
+const locNightHTML = n => (n.locationId || n.location ? `<div class="gn-loc">${locLineHTML(n.locationId, n.location, n.locationText)}</div>` : '');
+// The top of an event or league screen: where it is, with the link, and for an organizer the way to change it.
+function locDetailHTML(ctx, id, org) {
+  const line = locLineHTML(id), pick = org ? locPickHTML(ctx, id || '', 'Location') : '';
+  return line || pick ? `<div class="ev-card loc-card">${line ? `<div class="loc-where"><b>Where</b>${line}</div>` : ''}${pick}</div>` : '';
+}
+// The Events view's filter; nothing when the club has no places.
+function locFilterHTML() {
+  if (!locList().length) return '';
+  const opts = [['', 'All locations'], ['-', 'No location'], ...locList().filter(l => !l.archived || locFilter === l.id).map(l => [l.id, l.name + (l.archived ? ' (archived)' : '')])];
+  return `<div class="field loc-filter"><label class="lab" for="loc-filter">Show</label><select id="loc-filter" class="field-input loc-select" data-loc-filter>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === locFilter ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+}
+const locKeep = x => !locFilter || (locFilter === '-' ? !x.locationId : x.locationId === locFilter);
+
+// Take the club's list from an answer and draw again.
+function locStore(list) {
+  if (clubData && Array.isArray(list)) { clubData.locations = list; try { store.set('pb.clubCache', clubData); } catch { /* the copy on this phone is only a cache */ } }
+}
+
+// ---- the organizer's sheet: Locations ----
+function locOpen(from) {
+  if (!club || !locCanOrg()) return;
+  clubSheet = { view: 'locations', from: from || null, error: '', msg: '', busy: false };
+  renderClub();
+}
+const locDraftOf = l => ({ id: l ? l.id : '', name: l ? l.name : '', address: l ? l.address : '', mapUrl: l ? l.mapUrl : '', lat: l && l.lat != null ? String(l.lat) : '', lng: l && l.lng != null ? String(l.lng) : '', courts: l && l.courts != null ? String(l.courts) : '', note: l ? l.note : '', makeDefault: false });
+function locSheetHTML(c) {
+  const err = c.error ? `<p class="err" role="alert">${esc(c.error)}</p>` : '';
+  const msg = c.msg ? `<p class="note" role="status">${esc(c.msg)}</p>` : '';
+  if (c.view === 'location-form') {
+    const d = c.draft, f = (id, label, key, attrs, hint) => `<label class="lab" for="${id}">${label}</label><input id="${id}" class="field-input" data-loc-in="${key}" value="${esc(d[key])}" autocomplete="off" ${attrs}>${hint ? `<span class="note">${hint}</span>` : ''}`;
+    return `<h2 id="club-h">${c.editing ? 'Edit location' : 'Add a location'}</h2>
+      <form class="club-form" data-form="loc-save" novalidate>
+        ${f('loc-name', 'Name', 'name', 'maxlength="60" required placeholder="Riverside Courts"')}
+        ${f('loc-address', 'Street address or place (optional)', 'address', 'maxlength="160" placeholder="12 Park Road, Springfield"')}
+        ${f('loc-courts', 'Number of courts (optional)', 'courts', 'type="number" inputmode="numeric" min="1" max="50" placeholder="4"')}
+        ${f('loc-map', 'Map link (optional, https only)', 'mapUrl', 'type="url" inputmode="url" maxlength="300" autocapitalize="off" placeholder="https://"', 'Without one, Open in Maps searches the coordinates or the address.')}
+        <div class="row2"><div>${f('loc-lat', 'Latitude (optional)', 'lat', 'inputmode="decimal" placeholder="40.7128"')}</div><div>${f('loc-lng', 'Longitude (optional)', 'lng', 'inputmode="decimal" placeholder="-74.0060"')}</div></div>
+        ${f('loc-note', 'Short note (optional)', 'note', 'maxlength="120" placeholder="Free parking behind the gym"', 'Every member can read this. Never put a door code or any password here.')}
+        ${c.editing ? '' : `<button type="button" class="btn ${d.makeDefault ? 'btn-ink' : 'btn-soft'} loc-btn" data-loc="make-default" aria-pressed="${!!d.makeDefault}">${d.makeDefault ? '✓ ' : ''}Default for new game nights, events and leagues</button>`}
+        ${err}
+        <button type="submit" class="btn btn-ink block" ${c.busy ? 'disabled' : ''}>${c.busy ? 'Saving…' : c.editing ? 'Save changes' : 'Add location'}</button>
+      </form>
+      <div class="btns"><button type="button" class="btn btn-soft" data-loc="back" ${c.busy ? 'disabled' : ''}>Cancel</button></div>`;
+  }
+  const list = locList();
+  const rows = list.map((l, i) => {
+    const url = locMapsUrl(l);
+    return `<li class="loc-row${l.archived ? ' is-off' : ''}"><div class="loc-head"><b>${esc(l.name)}</b>${l.isDefault ? ' <span class="badge hot">Default</span>' : ''}${l.archived ? ' <span class="badge prov">Archived</span>' : ''}</div>
+      ${l.address ? `<span class="note">${esc(l.address)}</span>` : ''}${l.courts != null ? `<span class="note">${l.courts} court${l.courts === 1 ? '' : 's'}</span>` : ''}${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}
+      ${/^https:\/\//.test(url) ? `<a class="loc-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>` : ''}
+      <div class="loc-btns">
+        <button type="button" class="btn btn-soft loc-btn" data-loc="edit" data-id="${esc(l.id)}" ${c.busy ? 'disabled' : ''} aria-label="Edit ${esc(l.name)}">Edit</button>
+        ${l.archived ? `<button type="button" class="btn btn-soft loc-btn" data-loc="restore" data-id="${esc(l.id)}" ${c.busy ? 'disabled' : ''} aria-label="Restore ${esc(l.name)}">Restore</button>`
+          : `${l.isDefault ? '' : `<button type="button" class="btn btn-soft loc-btn" data-loc="default" data-id="${esc(l.id)}" ${c.busy ? 'disabled' : ''} aria-label="Make default: ${esc(l.name)}">Make default</button>`}<button type="button" class="btn btn-soft loc-btn" data-loc="archive" data-id="${esc(l.id)}" ${c.busy ? 'disabled' : ''} aria-label="Archive ${esc(l.name)}">Archive</button>`}
+        <button type="button" class="btn btn-soft loc-btn" data-loc="up" data-id="${esc(l.id)}" ${c.busy || i === 0 ? 'disabled' : ''} aria-label="Move ${esc(l.name)} up">↑</button>
+        <button type="button" class="btn btn-soft loc-btn" data-loc="down" data-id="${esc(l.id)}" ${c.busy || i === list.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(l.name)} down">↓</button>
+      </div></li>`;
+  }).join('');
+  return `<h2 id="club-h">Locations</h2>
+    <p class="note">Where ${esc(club.name)} plays. Pick one for each game night, event or league; members see it with an Open in Maps link. These are venue addresses, so keep personal addresses out. Archiving hides a place from new picks but keeps it on what already uses it.</p>
+    ${msg}${err}
+    <button type="button" class="btn btn-ink block" data-loc="new" ${c.busy || list.length >= 20 ? 'disabled' : ''}>Add a location</button>
+    ${list.length ? `<ul class="loc-list">${rows}</ul>` : '<div class="org-card"><p>No locations yet. Add the places your club plays, and new game nights, events and leagues can use them.</p></div>'}
+    <div class="btns">${c.from === 'club' ? '<button type="button" class="btn btn-soft" data-act="club-back">Back</button>' : ''}<button type="button" class="btn btn-soft" data-act="club-close">Done</button></div>`;
+}
+
+function locSyncDraft() {
+  const c = clubSheet;
+  if (!c || c.view !== 'location-form' || !c.draft) return;
+  document.querySelectorAll('[data-loc-in]').forEach(el => { c.draft[el.dataset.locIn] = el.value; });
+}
+async function locRun(body, msg, back) {
+  const c = clubSheet;
+  if (!c || c.busy) return;
+  c.busy = true; c.error = ''; c.msg = ''; renderClub();
+  try {
+    const res = await locCall(body);
+    locStore(res.locations);
+    if (clubSheet !== c) return;
+    if (back) { c.view = 'locations'; c.draft = null; c.editing = false; }
+    c.busy = false; c.msg = msg || ''; renderClub(); render();
+    if (msg) announce(msg);
+  } catch (err) {
+    if (err.status === 403) forgetPin();
+    if (clubSheet === c) { c.busy = false; c.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; renderClub(); announce(c.error); }
+  }
+}
+function locSave() {
+  locSyncDraft();
+  const c = clubSheet, d = c.draft;
+  const location = { name: d.name, address: d.address, mapUrl: d.mapUrl, lat: d.lat, lng: d.lng, courts: d.courts, note: d.note };
+  locRun(c.editing ? { action: 'location-edit', id: d.id, location } : { action: 'location-add', location, makeDefault: !!d.makeDefault }, c.editing ? 'Location saved.' : 'Location added.', true);
+}
+function locMove(id, dir) {
+  const ids = locList().map(l => l.id), i = ids.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  locRun({ action: 'location-reorder', ids }, 'Order saved.');
+}
+function locAct(act, ds) {
+  const c = clubSheet;
+  if (act === 'open') { locOpen(ds.locFrom || null); return; }
+  if (!c || (c.view !== 'locations' && c.view !== 'location-form')) return;
+  if (act === 'back') { c.view = 'locations'; c.draft = null; c.editing = false; c.error = ''; renderClub(); return; }
+  if (act === 'new') { c.view = 'location-form'; c.draft = locDraftOf(null); c.editing = false; c.error = ''; c.msg = ''; renderClub(); const t = $('#loc-name'); if (t) t.focus(); return; }
+  if (act === 'edit') { const l = locById(ds.id); if (l) { c.view = 'location-form'; c.draft = locDraftOf(l); c.editing = true; c.error = ''; c.msg = ''; renderClub(); const t = $('#loc-name'); if (t) t.focus(); } return; }
+  if (act === 'make-default') { locSyncDraft(); c.draft.makeDefault = !c.draft.makeDefault; renderClub(); const b = document.querySelector('[data-loc="make-default"]'); if (b) b.focus(); return; }
+  if (act === 'archive') { locRun({ action: 'location-archive', id: ds.id }, 'Archived. It stays on what already uses it.'); return; }
+  if (act === 'restore') { locRun({ action: 'location-restore', id: ds.id }, 'Restored.'); return; }
+  if (act === 'default') { locRun({ action: 'location-default', id: ds.id }, 'Default saved.'); return; }
+  if (act === 'up') { locMove(ds.id, -1); return; }
+  if (act === 'down') { locMove(ds.id, 1); }
+}
+
+// ---- the pickers: a new game night, event or league, or changing one that exists ----
+async function locPick(ctx, value) {
+  const id = value || null;
+  if (ctx === 'night' && clubSheet && clubSheet.draft) { clubSheet.draft.locationId = id; return; }
+  if (ctx === 'event-new' && evScreen && evScreen.form) { evScreen.form.locationId = id; return; }
+  if (ctx === 'league-new' && lgScreen && lgScreen.form) { lgScreen.form.locationId = id; return; }
+  if (ctx === 'event-set' && evScreen && evScreen.event) {
+    const s = evScreen;
+    try { const d = await evCall({ action: 'set-location', id: s.event.id, locationId: id }); if (evScreen === s) { s.event = d.event; s.error = ''; } evTab.at = 0; showToast('Location saved', false); announce('Location saved.'); }
+    catch (err) { if (err.status === 403) forgetPin(); if (evScreen === s) s.error = err.offline ? 'You are offline. Try again when you are back online.' : err.message; }
+    renderEvents(true); return;
+  }
+  if (ctx.startsWith('league-') && lgScreen && lgScreen.league) {
+    const week = ctx.startsWith('league-week-') ? Number(ctx.slice(12)) : undefined;
+    evTab.at = 0;
+    await lgRun(Object.assign({ action: 'league-set-location', id: lgScreen.league.id, locationId: id }, week ? { week } : {}), 'Location saved');
+    announce('Location saved.');
+  }
+}
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t || !t.dataset) return;
+  if (t.dataset.locPick) { locPick(t.dataset.locPick, t.value); return; }
+  if (t.hasAttribute('data-loc-filter')) { locFilter = t.value; render(); renderEvents(true); renderLeagues(true); const f = $('#loc-filter'); if (f) f.focus({ preventScroll: true }); }
+});
+/*MODULE-END:locations*/
 /*MODULE-START:result-links*/
 /* ---------- public result links (api/_resultsadmin.js via api/club.js, served at /r/<token>) ---------- */
 const resultsCall = body => api('club', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, { action: 'results-' + body.action })) });
@@ -7345,7 +7543,8 @@ function tourSteps() {
   return steps;
 }
 /* ---------- what's new: shown once per phone after an update. Change NEWS.id (and the items) to show a new one. ---------- */
-const NEWS = { id: '2026-11-25', title: "What's new", items: [
+const NEWS = { id: '2026-11-29', title: "What's new", items: [
+  ['📍', 'Locations', 'Organizers can save the places the club plays. Pick one for each game night, event or league, filter the Events tab by place, and tap Open in Maps to get there.'],
   ['🎨', 'Court themes', 'Match your home court — pick Court Green, Court Blue, Clay Red, Indoor Violet, Sunset Orange or Club Slate in You → Display and sound.'],
   ['🔔', 'Bell and inbox', 'The bell in the header lists game nights to answer, games to confirm, live events and league results. It is worked out on your phone, so nothing extra is shared.'],
   ['📣', 'Pick your alerts', 'Choose which push alerts you get: game nights, events and courts, or league. New game night invites and league results now send one too.'],
@@ -7444,7 +7643,7 @@ const canOrganize = () => !!club && (!!owners[club.code] || (!!club.hasPin && !!
 const evCall = body => api('events', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, adminCreds())) });
 const evTeamName = (t, ev) => (t ? BK.teamName(ev, t) : 'To be decided'); // a team's name from the sheet, else its players
 function evNewForm() {
-  return { name: '', format: 'roundrobin', partners: 'rotating', rotation: 'auto', courts: 2, rounds: null, advance: 4, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, players: [], imp: null, seeding: false, divisions: 0, seedPv: null, error: '', busy: false };
+  return { name: '', locationId: locDefaultId() || null, format: 'roundrobin', partners: 'rotating', rotation: 'auto', courts: 2, rounds: null, advance: 4, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, players: [], imp: null, seeding: false, divisions: 0, seedPv: null, error: '', busy: false };
 }
 const evDefaultRounds = n => Math.min(15, Math.max(3, n - 1));
 
@@ -7581,8 +7780,8 @@ function evSeg(key, options, value) {
 function evStepper(key, label, value, min, max) {
   return `<div class="field"><span class="lab" id="ev-l-${key}">${label}</span><div class="ev-step" role="group" aria-labelledby="ev-l-${key}"><button type="button" data-ev="step" data-k="${key}" data-d="-1" aria-label="Fewer" ${value <= min ? 'disabled' : ''}>−</button><b class="num" aria-live="polite">${value}</b><button type="button" data-ev="step" data-k="${key}" data-d="1" aria-label="More" ${value >= max ? 'disabled' : ''}>+</button></div></div>`;
 }
-const evItemBody = e => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(EV_FORMAT_NAME[e.format])}${e.partners === 'rotating' ? ', partners rotate' : ', fixed teams'} · ${e.players} players · ${e.courts} court${e.courts === 1 ? '' : 's'}</span><span class="note">${esc(evProgress(e))}</span>`;
+const evItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.status === 'live' ? 'Live' : 'Finished'}</span></span>
+    <span class="note">${esc(EV_FORMAT_NAME[e.format])}${e.partners === 'rotating' ? ', partners rotate' : ', fixed teams'} · ${e.players} players · ${e.courts} court${e.courts === 1 ? '' : 's'}</span><span class="note">${esc(evProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
 const evProgress = e => e.status === 'done' ? (e.champion ? `Won by ${e.champion.join(' & ')}` : 'Finished')
   : e.stage === 'knockout' ? 'Knockout under way' : `Round ${Math.max(1, e.round)} of ${e.roundsPlanned}`;
 
@@ -7598,9 +7797,10 @@ function evListHTML(s) {
   const hint = club.hasPin ? 'Starting and running events needs the organizer PIN.' : 'Only the phone that created the club can start events. Set an organizer PIN from the club screen to let other organizers help.';
   const make = org ? '<button class="btn btn-ink block" data-ev="new">New event</button>'
     : `<div class="org-card"><p>${esc(hint)}</p>${club.hasPin ? '<button class="btn btn-ink" data-ev="unlock">Unlock this phone</button>' : ''}</div>`;
-  const items = (s.list || []).map(e => `<button class="ev-card ev-item" data-ev="open" data-id="${esc(e.id)}">${evItemBody(e)}</button>`).join('');
+  const items = (s.list || []).filter(locKeep).map(e => `<button class="ev-card ev-item" data-ev="open" data-id="${esc(e.id)}">${evItemBody(e)}</button>`).join('');
   return `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}${make}
     <button class="btn btn-soft block" data-lg="open">Leagues and ladders</button>
+    ${locFilterHTML()}
     ${s.list === null ? skel(3, true) : items ? `<div class="ev-sec">${items}</div>${s.more ? `<button class="btn btn-soft block" data-ev="more" ${s.loadingMore ? 'disabled' : ''}>${s.loadingMore ? 'Loading…' : 'Show more events'}</button>` : ''}` : '<div class="empty"><p>No events yet. An organizer can run a round robin with rotating partners, a pool play and knockout, or a single or double elimination bracket.</p></div>'}`;
 }
 // Seeding and divisions from Dink Rating. The ratings are the club's, read by the server when the event is made.
@@ -7632,6 +7832,7 @@ function evNewHTML(s) {
     <div class="field"><span class="lab">Format</span><div class="seg ev-seg2" role="group">${EV_FORMATS.map(([v, l]) => `<button type="button" data-ev="set" data-k="format" data-v="${v}" aria-pressed="${f.format === v}">${l}</button>`).join('')}</div><p class="note">${esc(EV_FORMAT_NOTE[f.format])}</p></div>
     ${elim ? '' : `<div class="field"><span class="lab">Partners</span>${evSeg('partners', [['rotating', 'Rotate every round'], ['fixed', 'Fixed teams']], f.partners)}</div>`}
     ${imp && imp.usesTeams ? '' : `<div class="field"><span class="lab">${rotating ? 'Who plays with whom' : 'Forming teams'}</span>${evSeg('rotation', rotLabels, f.rotation)}<p class="note">${esc(EV_ROT_NOTE[(rotating ? 'rotating-' : 'fixed-') + f.rotation])}</p></div>`}
+    ${locPickHTML('event-new', f.locationId || '', 'Location')}
     ${evStepper('courts', 'Courts', f.courts, 1, 8)}
     ${rotating ? evStepper('rounds', 'Rounds', rounds, 1, 30) : ''}
     ${f.format === 'pool_knockout' ? evStepper('advance', 'Teams in the knockout', Math.min(f.advance, maxAdv), 2, maxAdv) : ''}
@@ -7853,6 +8054,7 @@ function evDetailHTML(s) {
     <span class="note">${esc(evProgress({ status: ev.status, champion: null, stage: ev.stage, round: (ev.rounds.find(r => r.status !== 'done') || ev.rounds[ev.rounds.length - 1] || { n: 1 }).n, roundsPlanned: ev.roundsPlanned }))}</span>
     ${ev.division || ev.seeding ? `<span class="note">${ev.division ? esc(ev.division.label) + ` (${ev.division.n} of ${ev.division.of}, by rating)` : ''}${ev.division && ev.seeding ? ' · ' : ''}${ev.seeding ? 'Seeded by Dink Rating' : ''}</span>` : ''}
     <div class="ev-actions"><button class="btn btn-soft ev-small" data-ev="brackets">${ICON.bracket}Brackets</button></div>${live ? calAddHTML(calEventItem(ev)) : ''}</div>`);
+  out.push(locDetailHTML('event-set', ev.locationId, org));
   if (ev.status === 'done' && ev.champion) out.push(`<div class="ev-champ" role="status">${BK.logoHTML(ev, ev.champion, true) || '<span class="ball"></span>'}<div><small>${ev.knockout ? 'Champions' : ev.partners === 'fixed' ? 'Top team' : 'Top player'}</small><b>${esc(BK.teamName(ev, ev.champion))}</b></div></div>`);
   if (org) out.push(evRosterHTML(s));
   // Now playing
@@ -8104,7 +8306,7 @@ async function evCreate() {
   }
   const players = imp ? imp.players : f.players;
   const body = { action: 'create', event: { name: f.name, format: f.format, partners: rotating ? 'rotating' : 'fixed', rotation: imp && imp.rotation || f.rotation, courts: f.courts, rounds: rotating ? (f.rounds || evDefaultRounds(players.length)) : undefined,
-    advance: f.advance, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players', players } };
+    advance: f.advance, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players', locationId: f.locationId || null, players } };
   if (imp && imp.teams) { Object.assign(body.event, { teams: imp.teams, teamMeta: imp.teamMeta, publicLogos: !!f.imp.publicLogos }); }
   else if (!rotating && f.rotation === 'manual') body.event.teams = Array.from({ length: Math.floor(players.length / 2) }, (_, i) => [players[2 * i], players[2 * i + 1]]);
   if (imp && Object.keys(imp.refs).length) body.event.refs = imp.refs; // private reference only; the server keeps it apart from the event
@@ -8300,7 +8502,7 @@ const lgTbCustom = tb => Array.isArray(tb) && tb.join(',') !== 'diff,pf' && tb.j
 const lgTbText = tb => (Array.isArray(tb) ? tb : []).map(k => LG_TB_SHORT[k] || k).join(', ');
 const lgMaxMove = (units, divs) => { if (divs <= 1) return 0; if (units < 3 * divs) return 3; const min = Math.floor(units / divs); return divs === 2 ? Math.max(1, Math.floor(min / 2)) : Math.max(1, Math.floor((min - 1) / 2)); };
 const lgMoveNote = n => !n ? 'Everyone stays in the same division next season.' : n === 1 ? 'The top 1 of each division moves up and the bottom 1 moves down.' : `The top ${n} of each division move up and the bottom ${n} move down.`;
-const lgNewForm = () => ({ kind: 'league', name: '', season: '', mode: 'doubles', divisions: 1, legs: 1, move: 1, tiebreak: ['diff', 'pf', 'h2h'], jump: 3, decayDays: 0, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, resultsAny: false, players: [], error: '', busy: false });
+const lgNewForm = () => ({ kind: 'league', name: '', locationId: locDefaultId() || null, season: '', mode: 'doubles', divisions: 1, legs: 1, move: 1, tiebreak: ['diff', 'pf', 'h2h'], jump: 3, decayDays: 0, target: +setup.target || 11, scoring: setup.scoring, winBy: +setup.winBy || 2, resultsAny: false, players: [], error: '', busy: false });
 function lgOpen() {
   if (!club) return;
   lgScreen = { view: 'list', list: null, error: '' };
@@ -8350,20 +8552,22 @@ setInterval(() => { if (lgScreen && lgScreen.view === 'detail' && !document.hidd
 
 function lgHTML() {
   const s = lgScreen, L = s.league;
-  const body = s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s);
+  const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize()) : '';
+  const body = where + (s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s));
   const title = s.view === 'new' ? 'New league or ladder' : s.view === 'detail' ? (L ? L.name : 'League') : 'Leagues and ladders';
   return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="lg-h"><div class="ev-wrap">
     <div class="ev-top"><button class="ev-back" data-lg="back" aria-label="${s.view === 'list' ? 'Close leagues and ladders' : s.fromTab ? 'Back to Events' : 'Back to leagues and ladders'}">${ICON.back}</button><h2 id="lg-h">${esc(title)}</h2></div>${body}</div></div>`;
 }
 const lgProgress = e => e.kind === 'ladder' ? `${e.results} result${e.results === 1 ? '' : 's'} this season${e.top ? ` · top: ${lgName(e.top)}` : ''}`
   : e.status === 'done' ? `Season finished${e.champions && e.champions[0] ? ` · ${e.champions.map(c => c ? lgName(c) : '').filter(Boolean).join(', ')}` : ''}` : `${e.played} of ${e.matches} matches played`;
-const lgItemBody = e => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.kind === 'ladder' ? 'Ladder' : e.status === 'live' ? 'Live' : 'Finished'}</span></span>
-    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>`;
+const lgItemBody = (e, link) => `<span class="ev-item-head"><b>${esc(e.name)}</b><span class="badge ${e.status === 'live' ? 'hot' : 'prov'}">${e.kind === 'ladder' ? 'Ladder' : e.status === 'live' ? 'Live' : 'Finished'}</span></span>
+    <span class="note">${esc(e.season)} · ${e.kind === 'ladder' ? 'Ladder' : `League, ${e.divisions} division${e.divisions === 1 ? '' : 's'}`} · ${e.entries} ${e.mode === 'doubles' ? 'teams' : 'players'}</span><span class="note">${esc(lgProgress(e))}</span>${link ? locLineHTML(e.locationId) : locNameHTML(e.locationId)}`;
 function lgListHTML(s) {
   const org = canOrganize();
   const make = org ? '<button class="btn btn-ink block" data-lg="new">New league or ladder</button>' : `<div class="org-card"><p>${esc(club.hasPin ? 'Starting leagues and ladders needs the organizer PIN.' : 'Only the phone that created the club can start leagues and ladders.')}</p></div>`;
-  const items = (s.list || []).map(e => `<button class="ev-card ev-item" data-lg="open-one" data-id="${esc(e.id)}">${lgItemBody(e)}</button>`).join('');
+  const items = (s.list || []).filter(locKeep).map(e => `<button class="ev-card ev-item" data-lg="open-one" data-id="${esc(e.id)}">${lgItemBody(e)}</button>`).join('');
   return `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}${make}
+    ${locFilterHTML()}
     ${s.list === null ? skel(3) : items ? `<div class="ev-sec">${items}</div>` : '<div class="empty"><p>Nothing yet. A league plays a season of weekly matches in divisions; a ladder lets players challenge the ones above them.</p></div>'}`;
 }
 function lgNewHTML(s) {
@@ -8377,6 +8581,7 @@ function lgNewHTML(s) {
   return `<form class="ev-card" data-lg-form="create" novalidate>
     <div class="field"><span class="lab">Kind</span>${seg('kind', [['league', 'League'], ['ladder', 'Ladder']])}<p class="note">${ladder ? 'Players challenge someone a few places above them. Win and you take their place; lose and nothing changes.' : 'Everyone in a division plays everyone, a match or two each week, and the table decides the season. The top of each division moves up next season.'}</p></div>
     <div class="field"><label class="lab" for="lg-name">Name</label><input id="lg-name" class="field-input" data-lg-input="name" maxlength="40" autocomplete="off" placeholder="Tuesday league, Club ladder…" value="${esc(f.name)}"></div>
+    ${locPickHTML('league-new', f.locationId || '', 'Location')}
     <div class="field"><label class="lab" for="lg-season">Season (optional)</label><input id="lg-season" class="field-input" data-lg-input="season" maxlength="40" autocomplete="off" placeholder="Autumn 1" value="${esc(f.season)}"></div>
     <div class="field"><span class="lab">Who plays</span>${seg('mode', [['doubles', 'Doubles teams'], ['singles', 'Singles']])}<p class="note">${singles ? 'Each player is on their own.' : 'Teams are paired strongest with weakest by Dink Rating, so they come out even.'}</p></div>
     ${ladder ? evStepper('jump', 'Challenge up to this many places above', f.jump, 1, 10).replaceAll('data-ev="step"', 'data-lg="step"')
@@ -8458,7 +8663,9 @@ function lgWeekHTML(s, L, w, org, skipForm) {
   const form = p ? `<form class="lg-plan" data-lg-form="plan" novalidate>${lgField('lg-pdate', 'Day', 'date', 'pdate', p.date)}${lgField('lg-ptime', 'Start time (optional)', 'time', 'ptime', p.time)}${lgField('lg-pcourts', 'Courts (optional)', 'number', 'pcourts', p.courts, 'inputmode="numeric" min="0" max="20"')}
     <p class="note">Matches get courts in order. With more matches than courts, some share a court and play in turn. Leave courts empty to keep them, or enter 0 to clear them.</p>${p.error ? `<p class="err" role="alert">${esc(p.error)}</p>` : ''}
     <div class="ev-actions"><button type="submit" class="btn btn-ink ev-small">Save week</button><button type="button" class="btn btn-soft ev-small" data-lg="cancel">Cancel</button></div></form>` : '';
-  return info + btns + form;
+  const place = w.locationId ? `<p class="note">Played at</p>${locLineHTML(w.locationId)}` : '';
+  const pick = org && L.status === 'live' && left && L.kind === 'league' ? locPickHTML('league-week-' + w.n, w.locationId || '', 'Where this week is played', 'Same as the league') : '';
+  return info + place + btns + pick + form;
 }
 function lgScoreForm(e, teams, kind, label) {
   return `<form class="ev-entry" data-lg-form="${kind}">${[0, 1].map(t => `<label style="--c:${TEAM_COLOR[t]}"><span>${esc(lgName(teams[t]))}</span><input type="number" inputmode="numeric" min="0" max="99" data-lg-input="s${t}" value="${esc(e.s[t])}" aria-label="${esc(lgName(teams[t]))} score"></label>`).join('')}
@@ -8591,7 +8798,7 @@ function lgCreate() {
   const s = lgScreen, f = s.form;
   if (f.busy) return;
   const units = f.mode === 'singles' ? f.players.length : Math.floor(f.players.length / 2);
-  const league = { kind: f.kind, name: f.name, season: f.season, mode: f.mode, players: f.players, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players' };
+  const league = { kind: f.kind, name: f.name, season: f.season, mode: f.mode, players: f.players, target: f.target, scoring: f.scoring, winBy: f.winBy, resultsBy: f.resultsAny ? 'club' : 'players', locationId: f.locationId || null };
   if (f.kind === 'ladder') Object.assign(league, { jump: f.jump, decayDays: f.decayDays });
   else Object.assign(league, { divisions: f.divisions, legs: f.legs, move: f.divisions > 1 ? Math.min(f.move, lgMaxMove(units, f.divisions)) : 0, tiebreak: f.tiebreak.slice() });
   f.busy = true; f.error = ''; renderLeagues(true);
@@ -8965,6 +9172,7 @@ document.addEventListener('click', e => {
   }
   if (ds.cal) { calAct(ds.cal, ds); return; }
   if (ds.gn) { gnAct(ds.gn, ds); return; }
+  if (ds.loc) { locAct(ds.loc, ds); return; }
   if (ds.od) { if (ds.od === 'open') odOpen(); else odAct(ds.od, ds); return; }
   if (ds.cl) { if (ds.cl === 'open') clOpen(el); else clAct(ds.cl, ds); return; }
   if (ds.clMode && clubSheet && clubSheet.view === 'clublinks') { if (clubSheet.standing) clStanding(clubSheet.standing.id, ds.clMode); return; }
@@ -9148,6 +9356,7 @@ document.addEventListener('submit', e => {
   if (form.matches('[data-form="cl-preview"]')) { e.preventDefault(); clPreview(); return; }
   if (form.matches('[data-form="season-end"]')) { e.preventDefault(); seSave(); return; }
   if (form.matches('[data-form="gn-save"]')) { e.preventDefault(); gnFormSave(); return; }
+  if (form.matches('[data-form="loc-save"]')) { e.preventDefault(); locSave(); return; }
   if (form.matches('[data-form="code-rotate"]')) { e.preventDefault(); codeRotate($('#rot-grace').value); return; }
   if (form.matches('[data-form="club-create"]')) { e.preventDefault(); clubCreate($('#club-name').value, $('#club-new-pin').value); return; }
   if (form.matches('[data-form="pin-unlock"]')) { e.preventDefault(); pinUnlock($('#pin-input').value); return; }
