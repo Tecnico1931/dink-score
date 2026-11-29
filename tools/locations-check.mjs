@@ -195,6 +195,33 @@ await step('game nights: a saved place is shown by name, the default is taken wh
   assert.match(ok(await call(club, 'GET', { query: `?code=${code}&nights=1` })).nights.find(n => n.id === night.id).location, /^Riverside Renamed/, 'a renamed place shows everywhere');
 });
 
+await step('a place typed on a create form: saved through location-add (organizer only) and picked by id, or kept as text on the event, league and night', async () => {
+  const t = ok(await call(club, 'POST', { body: { name: 'Typed place club', pin: '864200' } }), 201), tc = t.club.code, TO = { ownerToken: t.ownerToken }; // a club with room in its list
+  const C = (action, body) => call(club, 'POST', { body: { code: tc, action, ...TO, ...body } });
+  const mk = event => call(events, 'POST', { body: { code: tc, action: 'create', ...TO, event: { name: 'Typed', format: 'roundrobin', rotation: 'auto', courts: 1, players: ['Ana', 'Ben', 'Cy', 'Di'], seed: 'r', ...event } } });
+  // the save-for-reuse path: name and address are two fields, the place is then in the club's list and can be picked next time
+  assert.equal((await call(club, 'POST', { body: { code: tc, action: 'location-add', location: { name: 'Lakeside', address: '9 Shore Rd, Springfield' } } })).status, 403, 'a member cannot save a place');
+  const added = ok(await C('location-add', { location: { name: 'Lakeside', address: '9 Shore Rd, Springfield' } }), 201);
+  const saved = added.locations.find(l => l.id === added.id);
+  assert.deepEqual([saved.name, saved.address], ['Lakeside', '9 Shore Rd, Springfield']);
+  assert.equal(ok(await mk({ locationId: added.id }), 201).event.locationId, added.id);
+  // not saved: text only, one tidy line; a saved id wins over text; none stays none
+  const typed = ok(await mk({ locationId: null, place: '  Dome,\n 1 Main St ' }), 201).event;
+  assert.equal(typed.place, 'Dome, 1 Main St');
+  assert.equal(typed.locationId, undefined);
+  assert.equal(ok(await mk({ locationId: added.id, place: 'ignored' }), 201).event.place, undefined);
+  assert.equal((await mk({ locationId: null, place: 'x'.repeat(161) })).status, 400);
+  assert.ok(ok(await call(events, 'GET', { query: `?code=${tc}` })).events.some(e => e.place === 'Dome, 1 Main St'), 'the list carries the typed place');
+  const lgT = ok(await call(events, 'POST', { body: { code: tc, action: 'league-create', ...TO, league: { kind: 'league', name: 'Typed', mode: 'singles', players: ['Ana', 'Ben', 'Cy', 'Di'], legs: 1, locationId: null, place: 'Dome, 1 Main St' } } }), 201).league;
+  assert.equal(lgT.place, 'Dome, 1 Main St');
+  assert.ok(ok(await call(events, 'GET', { query: `?code=${tc}&leagues=1` })).leagues.some(l => l.place === 'Dome, 1 Main St'));
+  // a game night keeps typed text in `location`, now up to 160 characters ("Name, address" plus details)
+  const when = Date.now() + 864e5, long = 'Dome, 1 Main St, Springfield · ' + 'c'.repeat(100);
+  const n = ok(await C('night-create', { night: { title: 'Typed', startsAt: when, location: long, locationId: null } }), 201).night;
+  assert.equal(n.location, long);
+  assert.equal((await C('night-create', { night: { title: 'Typed', startsAt: when, location: 'x'.repeat(161), locationId: null } })).status, 400);
+});
+
 await step('export: the organizer export lists the locations (venue addresses, no people); other clubs\' places are not in it', async () => {
   const x = ok(await C('export', {}));
   assert.ok(x.locations.length >= 16);

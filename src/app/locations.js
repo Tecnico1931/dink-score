@@ -26,19 +26,49 @@ function locLineHTML(id, fallback, extra) {
   return `<span class="loc-line">${esc(locLine(l))}${extra ? ' \u00b7 ' + esc(extra) : ''}${/^https:\/\//.test(url) ? ` · <a class="loc-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>` : ''}</span>`;
 }
 // "Where" for a new item or one being changed: the club's active places, plus the one it already has. ctx says what the choice is for (see locPick).
-function locPickHTML(ctx, value, label, none) {
+// With a draft `f` (a create form, organizer only) the picker also offers "New place..." and a club with no places yet gets the Name and Address fields at once.
+const locOptText = l => l.name + (l.address ? ' \u2014 ' + l.address : '') + (l.archived ? ' (archived)' : '');
+const locNewOn = (f, list) => !!f && (f.placeNew || !(list || locList()).some(l => !l.archived));
+function locPickHTML(ctx, value, label, none, f) {
   const list = locList().filter(l => !l.archived || l.id === value);
-  if (!list.length) return '';
-  const id = 'loc-pick-' + ctx.replace(/[^a-z0-9]+/gi, '-');
-  return `<div class="field"><label class="lab" for="${id}">${esc(label || 'Location')}</label><select id="${id}" class="field-input loc-select" data-loc-pick="${esc(ctx)}"><option value="">${esc(none || 'No location')}</option>${list.map(l => `<option value="${esc(l.id)}"${l.id === value ? ' selected' : ''}>${esc(l.name)}${l.archived ? ' (archived)' : ''}</option>`).join('')}</select></div>`;
+  if (!list.length && !f) return '';
+  const id = 'loc-pick-' + ctx.replace(/[^a-z0-9]+/gi, '-'), isNew = locNewOn(f, list);
+  const pick = list.length ? `<div class="field"><label class="lab" for="${id}">${esc(label || 'Location')}</label><select id="${id}" class="field-input loc-select" data-loc-pick="${esc(ctx)}"><option value="">${esc(none || 'No location')}</option>${list.map(l => `<option value="${esc(l.id)}"${l.id === value && !isNew ? ' selected' : ''}>${esc(locOptText(l))}</option>`).join('')}${f ? `<option value="__new"${isNew ? ' selected' : ''}>+ New place\u2026</option>` : ''}</select></div>` : '';
+  return pick + (isNew ? locNewHTML(ctx, f) : '');
+}
+// A place typed on the spot: two fields (name, address) and whether to keep it in the club's list for next time.
+function locNewHTML(ctx, f) {
+  const id = 'loc-new-' + ctx.replace(/[^a-z0-9]+/gi, '-');
+  return `<div class="loc-new" role="group" aria-label="New place">
+    <div class="field"><label class="lab" for="${id}-name">Place name</label><input id="${id}-name" class="field-input" data-loc-new="placeName" data-loc-ctx="${esc(ctx)}" maxlength="60" autocomplete="off" placeholder="Riverside Courts" value="${esc(f.placeName || '')}"></div>
+    <div class="field"><label class="lab" for="${id}-address">Address (street, city)</label><input id="${id}-address" class="field-input" data-loc-new="placeAddress" data-loc-ctx="${esc(ctx)}" maxlength="160" autocomplete="off" placeholder="12 Park Road, Springfield" value="${esc(f.placeAddress || '')}"></div>
+    <div class="field"><label class="imp-check loc-save"><input type="checkbox" data-loc-new="placeSave" data-loc-ctx="${esc(ctx)}" ${f.placeSave === false ? '' : 'checked'}> Save to my club\u2019s locations</label><p class="note">Saved places are in the list next time and can be edited in the club sheet. Untick to use this place once.</p></div>
+  </div>`;
+}
+// The draft a create form keeps its place in.
+const locDraftFor = ctx => (ctx === 'night' ? clubSheet && clubSheet.draft : ctx === 'event-new' ? evScreen && evScreen.form : ctx === 'league-new' ? lgScreen && lgScreen.form : null) || null;
+const locRedraw = ctx => { if (ctx === 'night') renderClub(); else if (ctx === 'event-new') renderEvents(true); else renderLeagues(true); };
+const locPlaceText = (name, address) => (address ? name + ', ' + address : name);
+// Before a create form is sent: a typed place is saved to the club's list (when ticked) and becomes a locationId, otherwise it travels as text.
+// Returns { locationId } or { place }, or {} when nothing was typed. Throws a message to show on the form.
+async function locEnsure(f) {
+  if (!locNewOn(f)) return {};
+  const name = String(f.placeName || '').trim(), address = String(f.placeAddress || '').trim();
+  if (!name && !address) return {};
+  if (!name) throw new Error('Give the place a name, or clear the address.');
+  if (f.placeSave === false) return { place: locPlaceText(name, address) };
+  const res = await locCall({ action: 'location-add', location: { name, address } });
+  locStore(res.locations);
+  f.locationId = res.id; f.placeNew = false; f.placeName = f.placeAddress = ''; // a retry after a later failure must not add it twice
+  return { locationId: res.id };
 }
 // Just the place's name, for a card that is itself a button (a link cannot sit inside one).
-const locNameHTML = id => { const l = locById(id); return l ? `<span class="loc-line">${esc(l.name)}</span>` : ''; };
+const locNameHTML = (id, fallback) => { const l = locById(id); return l ? `<span class="loc-line">${esc(l.name)}</span>` : fallback ? `<span class="loc-line">${esc(fallback)}</span>` : ''; };
 // A game night's place on its card: the saved place (with its link), then whatever was typed beside it; an older night shows its typed text.
 const locNightHTML = n => (n.locationId || n.location ? `<div class="gn-loc">${locLineHTML(n.locationId, n.location, n.locationText)}</div>` : '');
 // The top of an event or league screen: where it is, with the link, and for an organizer the way to change it.
-function locDetailHTML(ctx, id, org) {
-  const line = locLineHTML(id), pick = org ? locPickHTML(ctx, id || '', 'Location') : '';
+function locDetailHTML(ctx, id, org, fallback) {
+  const line = locLineHTML(id, fallback), pick = org ? locPickHTML(ctx, id || '', 'Location') : '';
   return line || pick ? `<div class="ev-card loc-card">${line ? `<div class="loc-where"><b>Where</b>${line}</div>` : ''}${pick}</div>` : '';
 }
 // The Events view's filter; nothing when the club has no places.
@@ -152,10 +182,9 @@ function locAct(act, ds) {
 
 // ---- the pickers: a new game night, event or league, or changing one that exists ----
 async function locPick(ctx, value) {
+  const d = locDraftFor(ctx);
+  if (d) { d.placeNew = value === '__new'; d.locationId = d.placeNew || !value ? null : value; locRedraw(ctx); return; }
   const id = value || null;
-  if (ctx === 'night' && clubSheet && clubSheet.draft) { clubSheet.draft.locationId = id; return; }
-  if (ctx === 'event-new' && evScreen && evScreen.form) { evScreen.form.locationId = id; return; }
-  if (ctx === 'league-new' && lgScreen && lgScreen.form) { lgScreen.form.locationId = id; return; }
   if (ctx === 'event-set' && evScreen && evScreen.event) {
     const s = evScreen;
     try { const d = await evCall({ action: 'set-location', id: s.event.id, locationId: id }); if (evScreen === s) { s.event = d.event; s.error = ''; } evTab.at = 0; showToast('Location saved', false); announce('Location saved.'); }
@@ -169,9 +198,14 @@ async function locPick(ctx, value) {
     announce('Location saved.');
   }
 }
+document.addEventListener('input', e => {
+  const t = e.target, d = t && t.dataset && t.dataset.locNew && t.type !== 'checkbox' ? locDraftFor(t.dataset.locCtx) : null;
+  if (d) d[t.dataset.locNew] = t.value;
+});
 document.addEventListener('change', e => {
   const t = e.target;
   if (!t || !t.dataset) return;
+  if (t.dataset.locNew === 'placeSave') { const d = locDraftFor(t.dataset.locCtx); if (d) d.placeSave = t.checked; return; }
   if (t.dataset.locPick) { locPick(t.dataset.locPick, t.value); return; }
   if (t.hasAttribute('data-loc-filter')) { locFilter = t.value; render(); renderEvents(true); renderLeagues(true); const f = $('#loc-filter'); if (f) f.focus({ preventScroll: true }); }
 });

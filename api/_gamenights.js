@@ -10,7 +10,7 @@ import { listLocations, locationLine, resolveLocationId } from './_locations.js'
 export const NIGHT_ACTIONS = ['night-create', 'night-edit', 'night-cancel', 'night-delete', 'night-rsvp', 'night-remind'];
 export const MAX_NIGHTS = 50;
 export const MAX_TITLE = 60;
-export const MAX_LOCATION = 80;
+export const MAX_LOCATION = 160; // a typed place ("Name, address") plus the courts or details
 export const MAX_NOTE = 300;
 export const MIN_CAP = 2;
 export const MAX_CAP = 128;

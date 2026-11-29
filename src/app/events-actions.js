@@ -65,6 +65,9 @@ async function evCreate() {
   if (!imp && f.divisions && (rotating || f.rotation !== 'manual')) body.event.divisions = f.divisions; // the server reads the ratings itself (balanced teams and seeds too), never from this phone
   f.busy = true; f.error = ''; renderEvents(true);
   try {
+    const pl = await locEnsure(f); // a typed place: saved to the club's list, or sent as text
+    body.event.locationId = pl.locationId || f.locationId || null;
+    if (pl.place) body.event.place = pl.place;
     const data = await evCall(body);
     for (const ev of (data.events && data.events.length ? data.events : [data.event])) {
       if (ev && ev.id) inboxAck('event', ev.id, Inbox.eventFp(ev));

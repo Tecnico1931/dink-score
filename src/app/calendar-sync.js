@@ -23,6 +23,7 @@ async function calInfo() {
 
 async function calOpen() {
   if (!club) { showToast('Join a club first, then its game nights and matches can go in your calendar.', false); return; }
+  try { if (!calHintSeen()) { store.set('pb.calHint', true); render(); } } catch { /* the hint just shows again */ }
   clubSheet = { view: 'calendar', info: null, error: '', msg: '', busy: false, armed: null, links: {} };
   renderClub();
   const hd = $('#club-h'); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); }
@@ -145,7 +146,14 @@ function calAddHTML(item) {
   calItems.set(key, item);
   calLoad().catch(() => {});
   const b = (a, label) => `<button type="button" class="btn btn-soft cal-opt" data-cal="${a}" data-key="${esc(key)}">${label}</button>`;
-  return `<details class="cal-add"><summary>Add to calendar<span class="vh">: ${esc(item.summary)}</span></summary><div class="cal-add-menu" role="group" aria-label="Add ${esc(item.summary)} to a calendar">${b('google', 'Google Calendar')}${b('outlook', 'Outlook')}${b('ics', 'Download a file (Apple, Outlook app)')}</div></details>`;
+  return `<details class="cal-add"><summary class="cal-sum"><span aria-hidden="true">📅</span> Add to calendar<span class="vh">: ${esc(item.summary)}</span></summary><div class="cal-add-menu" role="group" aria-label="Add ${esc(item.summary)} to a calendar">${b('google', 'Google Calendar')}${b('outlook', 'Outlook')}${b('ics', 'Download a file (Apple, Outlook app)')}<button type="button" class="btn btn-soft cal-opt" data-cal="open">Keep every game night and match in my calendar</button></div></details>`;
+}
+
+// The way to the Calendar screen from the Events tab: a button with an icon and a label, and a one-line hint until it was used once.
+const calHintSeen = () => { try { return !!store.get('pb.calHint', false); } catch { return true; } };
+function calEntryHTML() {
+  if (!club || !API_OK) return '';
+  return `<div class="cal-bar"><button type="button" class="btn btn-soft cal-entry" data-cal="open"><span aria-hidden="true">📅</span> Calendar</button>${calHintSeen() ? '' : '<p class="note cal-hint">Put game nights, events and your matches in Google, Outlook or Apple Calendar.</p>'}</div>`;
 }
 
 // The same event the feed has: same id, same times, same words. A league match is a wall clock until the club's zone says when.

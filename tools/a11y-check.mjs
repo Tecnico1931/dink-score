@@ -487,6 +487,11 @@ for (const [mode, opt] of states) {
     await audit(page, `location form (${colorScheme})`, report, '#sheet3 .sheet');
     await page.evaluate(() => { clubSheet = null; renderClub(); gnFormOpen(null); }); await sleep(250);
     await audit(page, `game night form with location picker (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { clubSheet.draft.placeNew = true; renderClub(); }); await sleep(250);
+    await audit(page, `game night form with a new place: Name, Address, Save (${colorScheme})`, report, '#sheet3 .sheet');
+    await page.evaluate(() => { clubSheet = null; renderClub(); evScreen = { view: 'new', list: null, error: '', form: Object.assign(evNewForm(), { placeNew: true, players: ['Ana', 'Ben', 'Cy', 'Di'] }) }; renderEvents(true); }); await sleep(250);
+    await audit(page, `new event form with a new place (${colorScheme})`, report, '#events .loc-new'); // just the new fields: the rest of that form is audited by its own states
+    await page.evaluate(() => { evScreen = null; renderEvents(true); }); await sleep(150);
     await page.evaluate(() => { clubSheet = null; renderClub(); tab = 'events'; evTab.code = club.code; evTab.at = Date.now(); evTab.leagues = [{ id: 'l1', kind: 'league', name: 'Winter league', season: 'Season 1', mode: 'singles', status: 'live', entries: 4, divisions: 1, played: 0, matches: 6, locationId: 'loc-' + '1'.repeat(12) }]; render(); }); await sleep(300);
     await audit(page, `Events tab with places and filter (${colorScheme})`, report, 'main');
     await page.evaluate(() => { evScreen = { view: 'detail', id: 'e1', event: { id: 'e1', name: 'Friday round robin', format: 'roundrobin', partners: 'rotating', status: 'live', players: ['Ana', 'Ben', 'Cy', 'Di'], courts: 1, target: 11, scoring: 'sideout', winBy: 2, rounds: [], roundsPlanned: 3, locationId: 'loc-' + '2'.repeat(12), standings: [] }, error: '' }; document.querySelector('.ev-screen')?.remove(); const w = document.createElement('div'); w.innerHTML = locDetailHTML('event-set', 'loc-' + '2'.repeat(12), true); w.id = 'loc-detail'; document.body.appendChild(w); }); await sleep(150);

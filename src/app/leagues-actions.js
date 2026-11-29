@@ -23,7 +23,11 @@ function lgCreate() {
   if (f.kind === 'ladder') Object.assign(league, { jump: f.jump, decayDays: f.decayDays });
   else Object.assign(league, { divisions: f.divisions, legs: f.legs, move: f.divisions > 1 ? Math.min(f.move, lgMaxMove(units, f.divisions)) : 0, tiebreak: f.tiebreak.slice() });
   f.busy = true; f.error = ''; renderLeagues(true);
-  lgCall({ action: 'league-create', league }).then(d => {
+  locEnsure(f).then(pl => {
+    league.locationId = pl.locationId || f.locationId || null;
+    if (pl.place) league.place = pl.place;
+    return lgCall({ action: 'league-create', league });
+  }).then(d => {
     if (lgScreen !== s) return;
     s.view = 'detail'; s.id = d.league.id; s.league = d.league; s.loading = false; s.ch = null; s.form = null; s.error = '';
     showToast(f.kind === 'ladder' ? 'Ladder started' : 'League started', false);
