@@ -118,6 +118,7 @@ function gnHomeHTML() {
     <div class="gn-head"><div><div class="gn-title">${esc(n.title)}</div><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
     ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
     ${gnRsvpBarHTML(n, false)}
+    ${calAddHTML(calNightItem(n))}
     <p class="note gn-preview">${esc(preview)}</p>
   </section>`;
 }
@@ -133,6 +134,7 @@ function gnTabHTML() {
       <div class="gn-head"><div class="gn-head-main"><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div><div class="gn-head-end"><button type="button" class="link gn-card-act" data-gn="open" aria-label="${actLabel}: ${esc(n.title)}">${actLabel}</button>${gnCapBadgeHTML(n)}</div></div>
       ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
       ${gnRsvpBarHTML(n, false)}
+      ${calAddHTML(calNightItem(n))}
       <p class="note gn-preview">${esc(preview)}</p>
     </article>`;
   }).join('');
@@ -357,6 +359,7 @@ function gnCardHTML(n, c, org, isPast) {
     <div class="gn-head"><div><h3 class="gn-title">${esc(n.title)}</h3><div class="gn-when">${w.rel && !isPast ? `<span class="gn-rel">${esc(w.rel)}</span> · ` : ''}${esc(w.label)}</div></div>${gnCapBadgeHTML(n)}</div>
     ${n.location ? `<div class="gn-loc">${esc(n.location)}</div>` : ''}
     ${n.note ? `<p class="gn-note">${esc(n.note)}</p>` : ''}
+    ${open ? calAddHTML(calNightItem(n)) : ''}
     ${open ? gnRsvpBarHTML(n, c.busy) : `<div class="gn-counts-row"><span><b>${n.counts.in}</b> In</span><span><b>${n.counts.maybe}</b> Maybe</span><span><b>${n.counts.out}</b> Out</span></div>`}
     ${lists}${remMeta}${orgRow}
   </article>`;

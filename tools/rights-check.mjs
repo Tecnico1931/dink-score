@@ -72,6 +72,8 @@ ok(await call(events, 'POST', { body: { code, action: 'league-create', ...ORG, l
 const gn = ok(await C('night-create', { ...ORG, night: { title: 'Tuesday play', startsAt: Date.now() + 864e5, location: 'Court 1', cap: 8 } }), 201).night;
 ok(await C('night-rsvp', { id: gn.id, status: 'in', playerName: 'Ana', playerToken: tok.Ana }));
 ok(await C('night-rsvp', { id: gn.id, status: 'maybe', playerName: 'Ben', playerToken: tok.Ben }));
+ok(await C('cal-player', { op: 'make', playerName: 'Ana', playerToken: tok.Ana })); // calendar feeds: Ana's own and the club's (only hashes are stored; see calendar-check.mjs)
+ok(await C('cal-club', { op: 'make', ...ORG }));
 await pg.query(`UPDATE events SET refs = '{"Ana":"1234567","Ben":"7654321"}'::jsonb WHERE club = (SELECT code FROM clubs LIMIT 1)`);
 await pg.query(`UPDATE roster SET avatar = '{"type":"emoji","value":"🔥"}'::jsonb, dupr_rating = 3.5, rewards_public = true WHERE name_key = 'ana'`);
 await pg.query(`UPDATE roster SET rewards_public = true WHERE name_key = 'ben'`);
@@ -110,6 +112,7 @@ await step('player export: only the phone that holds the name gets it, and it ha
   assert.equal(d.leagues.length, 1);
   assert.equal(d.gameNights.length, 1);
   assert.equal(d.gameNights[0].rsvp, 'in');
+  assert.deepEqual(d.calendarFeed.active, true, 'whether they have a calendar link (never the link itself)');
   assert.deepEqual(d.rewardsLedger.map(e => [e.id, e.amount]).sort(), [['box:rights0001', -7], ['boxref:rights0001', 4], ['day:2026-01-05', 1], ['pass:2026-Q1:1', 2]], 'their own rewards ledger (including box spend/refund and season pass claims), not anyone else\'s');
   assert.equal(d.rewardsActivity.length, 4, 'the same ledger in plain words, with no ids');
   assert.ok(d.rewardsActivity.every(e => !('id' in e) && typeof e.text === 'string' && Number.isFinite(e.balance)));
@@ -153,6 +156,8 @@ await step('anonymise: own phone replaces the name everywhere; others\' games an
   assert.equal(text(evNow.refs), '{"Ben":"7654321"}'); // the DUPR reference for that name is gone
   assert.equal((await pg.query(`SELECT 1 FROM roster WHERE name_key = 'ana'`)).rows.length, 0); // picture, DUPR number and phone link go with it
   assert.equal((await pg.query(`SELECT 1 FROM game_night_rsvps WHERE name_key = 'ana'`)).rows.length, 0); // game night RSVP removed on anonymise
+  assert.equal((await pg.query(`SELECT 1 FROM calendar_feeds WHERE scope = 'p:ana'`)).rows.length, 0); // so is their calendar link
+  assert.equal((await pg.query(`SELECT 1 FROM calendar_feeds WHERE scope = 'club'`)).rows.length, 1); // the club's own is not theirs to take
   assert.deepEqual((await pg.query(`SELECT name_key FROM reward_ledger`)).rows.map(r => r.name_key), ['ben', 'ben']); // their rewards ledger (including pass claims) goes, everyone else's stays
   assert.deepEqual((await pg.query(`SELECT name_key FROM reward_items ORDER BY item`)).rows.map(r => r.name_key), ['ben', 'ben']); // and so do their bought items and pets
   assert.equal((await pg.query(`SELECT 1 FROM account_identities`)).rows.length, 0);
@@ -278,7 +283,7 @@ await step('delete club: once the window has passed everything is removed, and t
   await pg.query(`UPDATE clubs SET delete_at = now() - interval '1 minute' WHERE name = 'Rights check club'`);
   assert.equal((await W({ action: 'watch-state' }, { authorization: 'Bearer ' + watchToken })).status, 401, 'once the window has passed the watch is refused too');
   assert.equal((await call(club, 'GET', { query: '?code=' + code })).status, 404);
-  for (const t of ['clubs', 'games', 'game_reactions', 'roster', 'events', 'leagues', 'game_nights', 'game_night_rsvps', 'live_games', 'account_identities', 'club_aliases', 'watch_links', 'watch_offers', 'club_seasons', 'organizer_devices', 'reward_ledger', 'reward_items']) {
+  for (const t of ['clubs', 'games', 'game_reactions', 'roster', 'events', 'leagues', 'game_nights', 'game_night_rsvps', 'live_games', 'account_identities', 'club_aliases', 'watch_links', 'watch_offers', 'club_seasons', 'organizer_devices', 'reward_ledger', 'reward_items', 'calendar_feeds']) {
     const n = (await pg.query(`SELECT count(*)::int AS n FROM ${t} WHERE ${t === 'clubs' ? 'code' : 'club'} <> '${other.club.code}'`)).rows[0].n;
     assert.equal(n, 0, t + ' still has rows from the deleted club');
   }

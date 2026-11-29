@@ -37,7 +37,7 @@ function evDetailHTML(s) {
     <span class="note">${ev.partners === 'rotating' ? 'Partners rotate' : 'Fixed teams'} · ${ev.players.length} players · ${ev.courts} court${ev.courts === 1 ? '' : 's'} · to ${ev.target}, ${ev.scoring === 'rally' ? 'rally' : 'side-out'}, win by ${ev.winBy}</span>
     <span class="note">${esc(evProgress({ status: ev.status, champion: null, stage: ev.stage, round: (ev.rounds.find(r => r.status !== 'done') || ev.rounds[ev.rounds.length - 1] || { n: 1 }).n, roundsPlanned: ev.roundsPlanned }))}</span>
     ${ev.division || ev.seeding ? `<span class="note">${ev.division ? esc(ev.division.label) + ` (${ev.division.n} of ${ev.division.of}, by rating)` : ''}${ev.division && ev.seeding ? ' · ' : ''}${ev.seeding ? 'Seeded by Dink Rating' : ''}</span>` : ''}
-    <div class="ev-actions"><button class="btn btn-soft ev-small" data-ev="brackets">${ICON.bracket}Brackets</button></div></div>`);
+    <div class="ev-actions"><button class="btn btn-soft ev-small" data-ev="brackets">${ICON.bracket}Brackets</button></div>${live ? calAddHTML(calEventItem(ev)) : ''}</div>`);
   if (ev.status === 'done' && ev.champion) out.push(`<div class="ev-champ" role="status">${BK.logoHTML(ev, ev.champion, true) || '<span class="ball"></span>'}<div><small>${ev.knockout ? 'Champions' : ev.partners === 'fixed' ? 'Top team' : 'Top player'}</small><b>${esc(BK.teamName(ev, ev.champion))}</b></div></div>`);
   if (org) out.push(evRosterHTML(s));
   // Now playing

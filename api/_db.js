@@ -497,6 +497,18 @@ export function ensureSchema() {
       )`;
       await q`CREATE INDEX IF NOT EXISTS game_night_rsvps_club_name ON game_night_rsvps (club, name_key)`;
       // Short-lived "ask an organizer to approve" requests (see _approvals.js). Only a hash of the asking phone's key is kept. Cascades with the club.
+      // Calendar sync (see _calendarfeeds.js): the club's time zone (league times are wall clock), a random salt for event ids, and one
+      // subscribable feed per club ('club') or player ('p:<name key>'). Only a hash of the link's token is kept. Cascades with the club.
+      await q`ALTER TABLE clubs ADD COLUMN IF NOT EXISTS time_zone text`;
+      await q`ALTER TABLE clubs ADD COLUMN IF NOT EXISTS cal_salt text`;
+      await q`CREATE TABLE IF NOT EXISTS calendar_feeds (
+        club text NOT NULL REFERENCES clubs(code) ON DELETE CASCADE,
+        scope text NOT NULL,
+        token_hash text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (club, scope)
+      )`;
+      await q`CREATE UNIQUE INDEX IF NOT EXISTS calendar_feeds_hash ON calendar_feeds (token_hash)`;
       await q`CREATE TABLE IF NOT EXISTS approval_requests (
         club text NOT NULL REFERENCES clubs(code) ON DELETE CASCADE,
         id text NOT NULL,
