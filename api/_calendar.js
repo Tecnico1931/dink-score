@@ -24,9 +24,14 @@ const side = t => (Array.isArray(t) ? t.join(' & ') : '');
 const has = (names, key) => (Array.isArray(names) ? names : []).flat().some(n => nameKey(n) === key);
 const link = origin => (origin ? `Open Dink Score: ${origin}/` : '');
 const describe = (...parts) => parts.filter(Boolean).join('\n');
+// An item's place for LOCATION/GEO: its saved place (data.places: Map id -> { display, lat, lng }, archived ones included) else the text typed for it; `extra` (a court) follows.
+const placeOf = (places, id, text, extra) => {
+  const p = id && places ? places.get(id) : null;
+  return { location: [p ? p.display : text, extra].filter(Boolean).join(' · '), geo: p && p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null };
+};
 
 // scope: { player: null } for the club feed, or { player: <name key> } for one player's feed.
-// data: { nights: [{id,title,starts_at,location,note,cap,status,updated_at}], rsvps: {nightId: 'in'|'maybe'}, events: [{data, deleted_at}], leagues: [{data, deleted_at}] }
+// data: { nights: [{id,title,starts_at,location,note,cap,status,updated_at}], rsvps: {nightId: 'in'|'maybe'}, events: [{data, deleted_at}], leagues: [{data, deleted_at}], places?: Map }
 export async function calendarEvents({ salt, zone, origin, scope, data, now }) {
   const z = cleanZone(zone), player = scope && scope.player ? scope.player : null, out = [];
   const keep = ms => ms >= now - PAST_MS;
@@ -46,7 +51,7 @@ export async function calendarEvents({ salt, zone, origin, scope, data, now }) {
     if (gone ? new Date(r.deleted_at).getTime() < now - PAST_MS : e.status === 'done' && ms < now - PAST_MS / 2) continue;
     if (player && !has(e.players, player)) continue;
     const day = matchDate(Number(e.createdAt) || ms, z);
-    out.push({ ...common(Math.max(ms, gone ? new Date(r.deleted_at).getTime() : 0)), uid: await eventUid(salt, 'event', e.id), allDay: true, start: day, end: null, summary: e.name || 'Event',
+    out.push({ ...common(Math.max(ms, gone ? new Date(r.deleted_at).getTime() : 0)), uid: await eventUid(salt, 'event', e.id), allDay: true, start: day, end: null, summary: e.name || 'Event', ...placeOf(data.places, e.locationId, e.place),
       description: describe(`${title(e.format)}${e.status === 'done' ? ', finished' : ''}`, Array.isArray(e.players) ? `${e.players.length} players` : '', link(origin)), status: gone ? 'CANCELLED' : 'CONFIRMED' });
   }
 
@@ -64,7 +69,7 @@ export async function calendarEvents({ salt, zone, origin, scope, data, now }) {
       const mineSide = player ? (has(m.teams[0], player) ? 0 : 1) : -1;
       const who = player ? `vs ${side(m.teams[1 - mineSide])}` : `${side(m.teams[0])} vs ${side(m.teams[1])}`;
       const result = m.status === 'done' && Array.isArray(m.score) ? `Result: ${m.score[0]}-${m.score[1]}${m.forfeit ? ' (forfeit)' : ''}` : '';
-      out.push({ ...common(stamp), uid: await eventUid(salt, 'league', `${L.id}:${m.id}`), summary: `${L.name || 'League'}: ${who}`, location: slot.court ? `Court ${slot.court}` : '',
+      out.push({ ...common(stamp), uid: await eventUid(salt, 'league', `${L.id}:${m.id}`), summary: `${L.name || 'League'}: ${who}`, ...placeOf(data.places, w.locationId || L.locationId, L.place, slot.court ? `Court ${slot.court}` : ''),
         description: describe(`${w.title || 'Week ' + w.n}${slot.moved ? ', moved' : ''}`, result, link(origin)), status,
         ...(timed ? { start, end: start + FIXTURE_MS } : { allDay: true, start: slot.date, end: null }) });
     }
@@ -72,7 +77,7 @@ export async function calendarEvents({ salt, zone, origin, scope, data, now }) {
     if (P && P.startedAt && (!player || (P.field || []).some(f => has(f.members, player)))) {
       const when = Number(P.startedAt);
       out.push({ ...common(Math.max(Number(P.updatedAt) || when, stamp)), uid: await eventUid(salt, 'playoffs', L.id), allDay: true, start: matchDate(when, z), end: null,
-        summary: `${L.name || 'League'}: playoffs`, description: describe(`Top ${P.top} of each division${P.champion ? `, champion ${side(P.champion)}` : ''}`, link(origin)), status });
+        summary: `${L.name || 'League'}: playoffs`, ...placeOf(data.places, L.locationId, L.place), description: describe(`Top ${P.top} of each division${P.champion ? `, champion ${side(P.champion)}` : ''}`, link(origin)), status });
     }
   }
 

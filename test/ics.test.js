@@ -94,3 +94,16 @@ test('event ids are stable, opaque, per-club and the same wherever the event is 
   assert.notEqual(a, await eventUid('1111aaaa', 'night', 'n2'));
   assert.notEqual(a, await eventUid('1111aaaa', 'event', 'n1'));
 });
+
+test('LOCATION is escaped and GEO written only with coordinates; the Google and Outlook links carry the same place', () => {
+  const place = 'Riverside, 1 Main St; Unit 2';
+  const t = unfoldIcs(buildCalendar({ name: 'x', events: [ev({ location: place, geo: { lat: 40.5, lng: -74.25 } })], refresh: false }));
+  assert.ok(t.includes('LOCATION:Riverside\\, 1 Main St\\; Unit 2'));
+  assert.ok(t.includes('GEO:40.500000;-74.250000'));
+  assert.ok(!unfoldIcs(buildCalendar({ name: 'x', events: [ev({ location: place })], refresh: false })).includes('GEO:'));
+  assert.ok(!unfoldIcs(buildCalendar({ name: 'x', events: [ev()], refresh: false })).includes('LOCATION'));
+  assert.equal(new URL(googleUrl(ev({ location: place }))).searchParams.get('location'), place);
+  assert.equal(new URL(outlookUrl(ev({ location: place }))).searchParams.get('location'), place);
+  assert.ok(!new URL(googleUrl(ev())).searchParams.has('location') && !new URL(outlookUrl(ev())).searchParams.has('location'));
+});
+const unfoldIcs = t => t.replace(/\r\n /g, '');
