@@ -595,6 +595,15 @@ export function send(res, status, body) {
 }
 
 export async function readBody(req) {
+  if (typeof req.body === 'string') {
+    if (!req.body) return {};
+    try { return JSON.parse(req.body); } catch { throw fail(400, 'The request was not valid JSON.'); }
+  }
+  if (Buffer.isBuffer(req.body)) {
+    const text = req.body.toString('utf8');
+    if (!text) return {};
+    try { return JSON.parse(text); } catch { throw fail(400, 'The request was not valid JSON.'); }
+  }
   if (req.body && typeof req.body === 'object') return req.body;
   const chunks = [];
   let size = 0;
@@ -933,9 +942,25 @@ export function cleanGame(g) {
 export { cleanName };
 export { nameKey, similarNames } from './_names.js';
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// Defense-in-depth Fetch Metadata check (Sec-Fetch-Site) on state-changing requests.
+// Refuses cross-site browser requests with 403 while allowing same-origin, same-site, none,
+// and non-browser clients (e.g. Apple Watch, curl) that omit Sec-Fetch-Site.
+export function checkFetchSite(req) {
+  const method = String((req && req.method) || '').toUpperCase();
+  if (!MUTATING_METHODS.has(method)) return;
+  const headers = (req && req.headers) || {};
+  const raw = headers['sec-fetch-site'] ?? headers['Sec-Fetch-Site'];
+  if (raw == null) return;
+  const site = String(Array.isArray(raw) ? raw[0] : raw).trim().toLowerCase();
+  if (site === 'cross-site') throw fail(403, 'Cross-site requests are not allowed.');
+}
+
 export function handler(fn) {
   return async (req, res) => {
     try {
+      checkFetchSite(req);
       await ensureSchema();
       await fn(req, res);
     } catch (err) {
