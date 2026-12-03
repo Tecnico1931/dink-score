@@ -1,11 +1,58 @@
 // Optional account (see api/account.js): a passkey keeps your clubs and history across phones. Nothing else depends on it.
-let acct = null; // the last answer from /api/account: { account, identities } once loaded
+let acct = null; // the last answer from /api/account: { account, identities, clubs } once loaded
 const passkeysOk = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
 const toBuf = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)).buffer;
 const fromBuf = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 let emailAvail = false; // the server's `config.email`, kept apart because some answers (claim, restore) carry no config
 const seeConfig = d => { if (d && d.config) emailAvail = !!d.config.email; return d; };
 const acctPost = async body => seeConfig(await api('account', { method: 'POST', body: JSON.stringify(body) }));
+
+// Feature discovery via PublicKeyCredential.getClientCapabilities() with safe fallbacks for older browsers.
+let pkCapsCache = null;
+async function passkeyCaps() {
+  if (pkCapsCache) return pkCapsCache;
+  const PKC = window.PublicKeyCredential;
+  const caps = { conditionalGet: false, signalUnknownCredential: false, signalAllAcceptedCredentials: false, signalCurrentUserDetails: false };
+  if (!PKC) return (pkCapsCache = caps);
+  try {
+    if (typeof PKC.getClientCapabilities === 'function') {
+      const c = await PKC.getClientCapabilities();
+      if (c && typeof c === 'object') {
+        caps.conditionalGet = !!c.conditionalGet;
+        caps.signalUnknownCredential = !!c.signalUnknownCredential;
+        caps.signalAllAcceptedCredentials = !!c.signalAllAcceptedCredentials;
+        caps.signalCurrentUserDetails = !!c.signalCurrentUserDetails;
+        return (pkCapsCache = caps);
+      }
+    }
+  } catch {}
+  try { if (typeof PKC.isConditionalMediationAvailable === 'function') caps.conditionalGet = !!(await PKC.isConditionalMediationAvailable()); } catch {}
+  caps.signalUnknownCredential = typeof PKC.signalUnknownCredential === 'function';
+  caps.signalAllAcceptedCredentials = typeof PKC.signalAllAcceptedCredentials === 'function';
+  caps.signalCurrentUserDetails = typeof PKC.signalCurrentUserDetails === 'function';
+  return (pkCapsCache = caps);
+}
+
+// WebAuthn Signal API helpers: keep the user's password manager / passkey vault in sync with server state.
+// Always pass the server-configured rpId, never a client-derived host string.
+function signalUnknownCred(rpId, credentialId) {
+  const PKC = window.PublicKeyCredential;
+  if (!rpId || !credentialId || !PKC || typeof PKC.signalUnknownCredential !== 'function') return;
+  try { Promise.resolve(PKC.signalUnknownCredential({ rpId, credentialId })).catch(() => {}); } catch {}
+}
+function signalAcceptedCreds(account) {
+  const PKC = window.PublicKeyCredential;
+  if (!account || !account.host || !account.userId || !PKC || typeof PKC.signalAllAcceptedCredentials !== 'function') return;
+  const ids = (account.passkeyList || []).filter(p => p.here).map(p => p.id);
+  try { Promise.resolve(PKC.signalAllAcceptedCredentials({ rpId: account.host, userId: account.userId, allAcceptedCredentialIds: ids })).catch(() => {}); } catch {}
+}
+function signalUserDetails(account) {
+  const PKC = window.PublicKeyCredential;
+  if (!account || !account.host || !account.userId || !PKC || typeof PKC.signalCurrentUserDetails !== 'function') return;
+  const name = account.name || 'Dink Score player';
+  try { Promise.resolve(PKC.signalCurrentUserDetails({ rpId: account.host, userId: account.userId, name, displayName: name })).catch(() => {}); } catch {}
+}
+
 function credJson(c) {
   const r = c.response, response = { clientDataJSON: fromBuf(r.clientDataJSON) };
   if (r.attestationObject) { response.attestationObject = fromBuf(r.attestationObject); response.transports = r.getTransports ? r.getTransports() : []; }
@@ -16,7 +63,34 @@ async function passkeyCreate(o) {
   const pk = Object.assign({}, o, { challenge: toBuf(o.challenge), user: Object.assign({}, o.user, { id: toBuf(o.user.id) }), excludeCredentials: (o.excludeCredentials || []).map(x => Object.assign({}, x, { id: toBuf(x.id) })) });
   return credJson(await navigator.credentials.create({ publicKey: pk }));
 }
-async function passkeyGet(o) { return credJson(await navigator.credentials.get({ publicKey: Object.assign({}, o, { challenge: toBuf(o.challenge) }) })); }
+async function passkeyGet(o, extra) {
+  return credJson(await navigator.credentials.get(Object.assign({ publicKey: Object.assign({}, o, { challenge: toBuf(o.challenge) }) }, extra || {})));
+}
+let acctCondCtrl = null;
+function acctStopConditional() { if (acctCondCtrl) { try { acctCondCtrl.abort(); } catch {} acctCondCtrl = null; } }
+async function acctStartConditional() {
+  acctStopConditional();
+  if (!passkeysOk() || acctIn() || !clubSheet || clubSheet.view !== 'account') return;
+  const caps = await passkeyCaps();
+  if (!caps.conditionalGet || acctIn() || !clubSheet || clubSheet.view !== 'account') return;
+  let o;
+  try { o = await acctPost({ action: 'login-options' }); } catch { return; }
+  if (acctIn() || !clubSheet || clubSheet.view !== 'account') return;
+  const ctrl = new AbortController();
+  acctCondCtrl = ctrl;
+  try {
+    const cred = await passkeyGet(o.options, { mediation: 'conditional', signal: ctrl.signal });
+    if (acctCondCtrl === ctrl) acctCondCtrl = null;
+    await acctRun(async () => {
+      try { acct = await acctPost({ action: 'login', challengeId: o.challengeId, credential: cred }); }
+      catch (err) { if (err && err.status === 404) signalUnknownCred((err.data && err.data.rpId) || o.options.rpId, cred.id); throw err; }
+      signalUserDetails(acct.account);
+      const restored = await acctRestore();
+      return acctSyncMsg(restored, await acctClaim());
+    });
+  } catch { if (acctCondCtrl === ctrl) acctCondCtrl = null; }
+}
+
 async function acctLoad() { try { acct = seeConfig(await api('account')); } catch { acct = null; } }
 const acctMsg = err => err && (err.name === 'NotAllowedError' || err.name === 'AbortError') ? 'The passkey step was cancelled. Try again when you are ready.' : err.message;
 // Hands the server this phone's own tokens, once, so the account can bring the same clubs and names to another phone.
@@ -67,18 +141,30 @@ async function acctRun(fn, done, land) { // `land`: finish on the club screen wh
 const acctSyncMsg = (restored, linked) => `Signed in${acctIn() ? ` as ${acct.account.name}` : ''}. ${restored ? `Brought ${restored} club name${restored === 1 ? '' : 's'} to this phone. ` : ''}${linked ? `Linked ${linked} from this phone. ` : ''}${!restored && !linked && !acctClubs().size ? "This account has no clubs yet. On the phone that made your club, open Your account and tap Add this phone's clubs to my account." : ''}`.trim();
 const acctBring = land => acctRun(async () => { const n = await acctRestore(); return n ? `Brought ${n} club name${n === 1 ? '' : 's'} to this phone.` : 'Everything on your account is already on this phone.'; }, '', land);
 function acctSignUp(name) {
+  acctStopConditional();
   return acctRun(async () => {
     const o = await acctPost({ action: 'register-options', name });
-    const d = await acctPost({ action: 'register', challengeId: o.challengeId, credential: await passkeyCreate(o.options), name });
+    const cred = await passkeyCreate(o.options);
+    let d;
+    try { d = await acctPost({ action: 'register', challengeId: o.challengeId, credential: cred, name }); }
+    catch (err) { signalUnknownCred(o.options && o.options.rp && o.options.rp.id, cred.id); throw err; }
     acct = d;
+    signalUserDetails(acct.account);
     const linked = await acctClaim();
     return `Account created. ${linked ? `Linked ${linked} club name${linked === 1 ? '' : 's'} from this phone.` : 'Nothing on this phone to link yet.'}`;
   });
 }
 function acctSignIn(land) {
+  acctStopConditional();
   return acctRun(async () => {
     const o = await acctPost({ action: 'login-options' });
-    acct = await acctPost({ action: 'login', challengeId: o.challengeId, credential: await passkeyGet(o.options) });
+    const cred = await passkeyGet(o.options);
+    try { acct = await acctPost({ action: 'login', challengeId: o.challengeId, credential: cred }); }
+    catch (err) {
+      if (err && err.status === 404) signalUnknownCred((err.data && err.data.rpId) || (o.options && o.options.rpId), cred.id);
+      throw err;
+    }
+    signalUserDetails(acct.account);
     const restored = await acctRestore();
     return acctSyncMsg(restored, await acctClaim());
   }, '', land);
@@ -87,9 +173,13 @@ function acctHandoffCode() {
   return acctRun(async () => { const d = await acctPost({ action: 'passkey-code' }); return `Code ${d.code.slice(0, 5)}-${d.code.slice(5)}. On the other address open Account, choose "Have a code from another address", and enter it within 5 minutes.`; });
 }
 function acctHandoffJoin(code) {
+  acctStopConditional();
   return acctRun(async () => {
     const o = await acctPost({ action: 'handoff-options', code });
-    acct = await acctPost({ action: 'handoff-add', challengeId: o.challengeId, credential: await passkeyCreate(o.options) });
+    const cred = await passkeyCreate(o.options);
+    try { acct = await acctPost({ action: 'handoff-add', challengeId: o.challengeId, credential: cred }); }
+    catch (err) { signalUnknownCred(o.options && o.options.rp && o.options.rp.id, cred.id); throw err; }
+    signalUserDetails(acct.account);
     const restored = await acctRestore();
     return acctSyncMsg(restored, await acctClaim());
   });
@@ -98,11 +188,36 @@ function acctOut() { return acctRun(async () => { await acctPost({ action: 'logo
 function acctAddPasskey() {
   return acctRun(async () => {
     const o = await acctPost({ action: 'passkey-options' });
-    acct = await acctPost({ action: 'passkey-add', challengeId: o.challengeId, credential: await passkeyCreate(o.options) });
+    const cred = await passkeyCreate(o.options);
+    try { acct = Object.assign({}, acct, await acctPost({ action: 'passkey-add', challengeId: o.challengeId, credential: cred })); }
+    catch (err) { signalUnknownCred(o.options && o.options.rp && o.options.rp.id, cred.id); throw err; }
     return 'Passkey added.';
   });
 }
-function acctDelete() { return acctRun(async () => { await acctPost({ action: 'delete-account' }); acct = null; return 'Account deleted. Your clubs and games were not touched.'; }); }
+function acctPasskeyRename(id, label) {
+  return acctRun(async () => {
+    acct = Object.assign({}, acct, await acctPost({ action: 'passkey-rename', id, label }));
+    return 'Passkey renamed.';
+  });
+}
+function acctPasskeyDelete(id) {
+  return acctRun(async () => {
+    const d = await acctPost({ action: 'passkey-delete', id });
+    acct = Object.assign({}, acct, d);
+    // Sync remaining credentials for this RP ID immediately post-fetch so password managers drop the deleted passkey.
+    signalAcceptedCreds(acct.account);
+    return 'Passkey removed.';
+  });
+}
+function acctDelete() {
+  return acctRun(async () => {
+    const prev = acct && acct.account;
+    await acctPost({ action: 'delete-account' });
+    if (prev && prev.host && prev.userId) signalAcceptedCreds({ host: prev.host, userId: prev.userId, passkeyList: [] });
+    acct = null;
+    return 'Account deleted. Your clubs and games were not touched.';
+  });
+}
 // Email sign-in link (only when the server has a mail key: `config.email`). The link opens the page with #signin=<token>; the token
 // stays in this variable and is traded on a tap, so a mail scanner that merely fetches the link can't use it up.
 let pendingSignin = '';
@@ -110,6 +225,7 @@ const emailOk = () => emailAvail;
 const acctEmailSend = email => acctRun(async () => (await acctPost({ action: 'email-start', email: String(email || '').trim() })).message);
 const acctEmailRemove = email => acctRun(async () => { acct = Object.assign({}, acct, await acctPost({ action: 'email-remove', email })); return 'Email address removed.'; });
 function acctEmailFinish() {
+  acctStopConditional();
   return acctRun(async () => {
     acct = await acctPost({ action: 'email-finish', token: pendingSignin });
     pendingSignin = '';
@@ -121,15 +237,19 @@ async function acctFromLink(token) {
   pendingSignin = token;
   await acctOpen();
 }
-function emailFormHTML(c, label, btn, hint) {
+function emailFormHTML(c, label, btn, hint, webauthn) {
   return `<form class="club-form" data-form="acct-email"><label class="lab" for="acct-email">${label}</label>
-    <div class="add-player"><input id="acct-email" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" maxlength="254" required><button type="submit" class="btn btn-soft" style="padding:10px 16px;border-radius:12px" ${c.busy ? 'disabled' : ''}>${btn}</button></div>
+    <div class="add-player"><input id="acct-email" name="email" type="email" inputmode="email" placeholder="you@example.com" autocomplete="${webauthn ? 'email webauthn' : 'email'}" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" maxlength="254" required><button type="submit" class="btn btn-soft" style="padding:10px 16px;border-radius:12px" ${c.busy ? 'disabled' : ''}>${btn}</button></div>
     <p class="note">${hint}</p></form>`;
 }
 async function acctOpen() {
   clubSheet = { view: 'account', busy: true }; renderClub();
   await acctLoad();
-  if (clubSheet && clubSheet.view === 'account') { clubSheet.busy = false; renderClub(); }
+  if (clubSheet && clubSheet.view === 'account') {
+    clubSheet.busy = false;
+    renderClub();
+    if (!acctIn()) acctStartConditional();
+  }
 }
 // One quiet sign-in row after join and create on the no-club and join screens, so the code box stays the first thing a new member sees.
 function addAcctHTML(c) {
@@ -147,6 +267,26 @@ function restoreOfferHTML(c) {
   if (!c.error || !club || !acctIn() || !lostToken(c.error) || !acctLive().some(i => i.code === club.code)) return '';
   return `<div class="field"><p class="note">Another phone may have taken this over when it signed in to your account. Restoring here gives it back to this phone and stops the other one.</p><button class="btn btn-ink block" data-act="acct-restore-here" ${c.busy ? 'disabled' : ''}>Restore access with your account</button></div>`;
 }
+const pkDate = raw => { if (!raw) return ''; try { return new Date(raw).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; } };
+function passkeyListHTML(c) {
+  const list = (acct && acct.account && acct.account.passkeyList) || [];
+  const emails = (acct && acct.account && acct.account.emails) || [];
+  const canDelete = list.length > 1 || emails.length > 0;
+  if (!list.length) return '<p class="note">No passkeys on this account yet.</p>';
+  return `<ul class="deleted">${list.map(pk => {
+    const meta = [pk.provider && pk.provider !== pk.label ? pk.provider : '', pk.here ? 'this address' : pk.rpId, pk.backedUp ? 'synced' : '', pk.lastUsedAt ? 'used ' + pkDate(pk.lastUsedAt) : pk.createdAt ? 'added ' + pkDate(pk.createdAt) : ''].filter(Boolean).join(' · ');
+    if (c.pkEdit === pk.id) {
+      return `<li><form class="club-form" data-form="acct-pk-rename" data-pk-id="${esc(pk.id)}" style="width:100%">
+        <div class="add-player"><input id="acct-pk-label" name="label" value="${esc(pk.label)}" placeholder="Passkey name" maxlength="40" enterkeyhint="done" required><button type="submit" class="btn btn-ink" style="padding:8px 14px;border-radius:10px" ${c.busy ? 'disabled' : ''}>Save</button><button type="button" class="link" style="min-height:44px;padding-inline:8px" data-act="acct-pk-cancel">Cancel</button></div>
+      </form></li>`;
+    }
+    const armed = c.confirmPkDel === pk.id;
+    return `<li><span><b>${esc(pk.label)}</b>${meta ? `<br><span class="note">${esc(meta)}</span>` : ''}</span><span style="display:flex;gap:4px;align-items:center">
+      <button type="button" class="link" style="min-height:44px;padding-inline:8px" data-act="acct-pk-edit" data-pk-id="${esc(pk.id)}" ${c.busy ? 'disabled' : ''}>Rename</button>
+      ${canDelete ? `<button type="button" class="link" style="min-height:44px;padding-inline:8px;color:var(--danger)" data-act="acct-pk-del" data-pk-id="${esc(pk.id)}" ${c.busy ? 'disabled' : ''}>${armed ? 'Tap again' : 'Remove'}</button>` : ''}
+    </span></li>`;
+  }).join('')}</ul>`;
+}
 function accountHTML(c) {
   const err = c.error ? `<p class="err" role="alert">${esc(c.error)}</p>` : '';
   const back = `<div class="btns"><button class="btn btn-soft" data-act="acct-close">Done</button></div>`;
@@ -159,6 +299,7 @@ function accountHTML(c) {
     return `<h2 id="club-h">Your account</h2>${note}${err}
       <p>Signed in as <b>${esc(acct.account.name)}</b>. ${acct.account.passkeys} passkey${acct.account.passkeys === 1 ? '' : 's'}.</p>
       <p class="note">A passkey works only on the web address it was made on${acct.account.host ? ` (this one is ${esc(acct.account.host)})` : ''}. Your account and clubs are the same on every address, but you sign in with a passkey made on the address you are using.${acct.account.passkeysHere === 0 ? ' You have no passkey for this address yet.' : ''}</p>
+      <div class="field"><span class="lab">Passkeys</span>${passkeyListHTML(c)}</div>
       ${emailOk() || (acct.account.emails || []).length ? `<div class="field"><span class="lab">Email sign-in</span>${(acct.account.emails || []).length ? `<ul class="deleted">${acct.account.emails.map(e => `<li><span>${esc(e)}</span><button class="link" style="min-height:44px;padding-inline:8px" data-act="acct-email-rm" data-email="${esc(e)}" ${c.busy ? 'disabled' : ''}>Remove</button></li>`).join('')}</ul>` : '<p class="note">No email address yet.</p>'}${emailOk() ? emailFormHTML(c, 'Add an email address', 'Send link', 'We email a link that works once, for 15 minutes. Opening it adds the address, so you can sign in from it later.') : ''}</div>` : ''}
       <button class="btn btn-ink block" data-act="acct-restore" ${c.busy ? 'disabled' : ''}>Bring my clubs to this phone</button>
       <p class="note">Gets the clubs and names on your account that this phone does not have yet. Each one moves to this phone, so a phone that had it before loses it until you bring it back there.</p>
@@ -176,11 +317,11 @@ function accountHTML(c) {
     <span class="lab">Already have an account?</span>
     <button class="btn btn-ink block" data-act="acct-in" ${c.busy ? 'disabled' : ''}>Sign in with a passkey</button>
     <p class="note">A passkey works only on the web address it was made on${acct && acct.config ? ` (this one is ${esc(acct.config.rpId)})` : ''}. If your account has no passkey for this address yet, get a code from the address where you are signed in. The Home Screen app is a separate copy from Safari, so sign in there too.</p>
-    ${emailOk() ? emailFormHTML(c, 'Or get a sign-in link by email', 'Send link', 'Works for a new account too. We email a link that works once, for 15 minutes; there is no password. Open it on this phone.') : ''}
+    ${emailOk() ? emailFormHTML(c, 'Or get a sign-in link by email', 'Send link', 'Works for a new account too. We email a link that works once, for 15 minutes; there is no password. Open it on this phone.', true) : ''}
     <div class="or"><span>or</span></div>
     <form class="club-form" data-form="acct-up"><label class="lab" for="acct-name">New here? Create an account</label>
-      <div class="add-player"><input id="acct-name" placeholder="Your name" autocomplete="name" maxlength="40"><button type="submit" class="btn btn-blue" style="padding:10px 16px;border-radius:12px" ${c.busy ? 'disabled' : ''}>Create</button></div>
+      <div class="add-player"><input id="acct-name" name="name" placeholder="Your name" autocomplete="${emailOk() ? 'name' : 'name webauthn'}" enterkeyhint="done" maxlength="40"><button type="submit" class="btn btn-blue" style="padding:10px 16px;border-radius:12px" ${c.busy ? 'disabled' : ''}>Create</button></div>
       <p class="note">Your clubs and names on this phone are linked to it.</p></form>
     <form class="club-form" data-form="acct-join"><label class="lab" for="acct-code">Have a code from another address?</label>
-      <div class="add-player"><input id="acct-code" placeholder="Code" autocomplete="off" autocapitalize="characters" maxlength="12"><button type="submit" class="btn btn-soft" style="padding:10px 16px;border-radius:12px" ${c.busy ? 'disabled' : ''}>Add passkey here</button></div></form>${back}`;
+      <div class="add-player"><input id="acct-code" name="code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="12"><button type="submit" class="btn btn-soft" style="padding:10px 16px;border-radius:12px" ${c.busy ? 'disabled' : ''}>Add passkey here</button></div></form>${back}`;
 }
