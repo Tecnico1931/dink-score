@@ -14,6 +14,7 @@
 // game nights they said In or Maybe to. Never in a feed: the club code, PIN, tokens, scores of other clubs, DUPR data, other members' answers.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { db, fail, requireOrganizer, tokenMatches, clientIp, purgeMarks, nameKey, pinFrom, ownerFrom } from './_db.js';
+import { sessionPlayer } from './_session.js';
 import { newShareToken, isShareToken } from './_share.js';
 import { safeOrigin } from './_result.js';
 import { feedText, PAST_MS } from './_calendar.js';
@@ -75,12 +76,18 @@ async function saltOf(sql, code) {
   return { salt: r.cal_salt, zone: r.time_zone || 'UTC' };
 }
 
-// The player whose own phone token checks out (and who has not been removed), as { key, name }, or null.
-async function playerOf(sql, code, body) {
-  if (!body.playerName || !body.playerToken) return null;
-  const k = nameKey(body.playerName);
-  const [r] = await sql`SELECT name, claim_hash FROM roster WHERE club = ${code} AND name_key = ${k} AND blocked_at IS NULL`;
-  return r && r.claim_hash && tokenMatches(r.claim_hash, body.playerToken) ? { key: k, name: r.name } : null;
+// The player whose own phone token or signed-in session checks out (and who has not been removed), as { key, name }, or null.
+async function playerOf(sql, code, body, req) {
+  if (body.playerName && body.playerToken) {
+    const k = nameKey(body.playerName);
+    const [r] = await sql`SELECT name, claim_hash FROM roster WHERE club = ${code} AND name_key = ${k} AND blocked_at IS NULL`;
+    if (r && r.claim_hash && tokenMatches(r.claim_hash, body.playerToken)) return { key: k, name: r.name };
+  }
+  if (req) {
+    const s = await sessionPlayer(sql, code, body.playerName || null, req);
+    if (s) return { key: s.name_key, name: s.name };
+  }
+  return null;
 }
 
 // What a stored feed row shows: a keyed one gives its link again, a legacy one (or any row once the key is gone) says it cannot.
@@ -132,7 +139,7 @@ export async function calendarAction(sql, club, body, req, res) {
     return { body: { ok: true, ...(await feedOp(sql, code, 'club', String(body.op || ''))) } };
   }
   if (action === 'cal-player') {
-    const me = await playerOf(sql, code, body);
+    const me = await playerOf(sql, code, body, req);
     if (!me) throw fail(403, "This phone isn't linked to a player in this club. Pick your name in the club first.");
     return { body: { ok: true, ...(await feedOp(sql, code, scopeOf(me.key), String(body.op || ''))) } };
   }
@@ -144,7 +151,7 @@ export async function calendarAction(sql, club, body, req, res) {
   if (creds.some(Boolean)) { // a request with no organizer credential at all is just a member: nothing to check, nothing to count
     try { await requireOrganizer(club, creds[0], req, creds[1]); canOrganize = true; } catch (e) { if (e.status === 429) throw e; }
   }
-  const me = await playerOf(sql, code, body);
+  const me = await playerOf(sql, code, body, req);
   const rows = await sql`SELECT scope, created_at, version FROM calendar_feeds WHERE club = ${code} AND scope IN ('club', ${me ? scopeOf(me.key) : 'club'})`;
   const row = s => { const r = rows.find(x => x.scope === s); return r ? { active: true, createdAt: new Date(r.created_at).getTime(), canShow: r.version != null && !!feedKey() } : { active: false }; };
   return { body: { timeZone: zone, timeZoneSet: !!set, keyed: !!feedKey(), salt, canOrganize, club: row('club'), player: me ? row(scopeOf(me.key)) : null } };

@@ -84,15 +84,23 @@ export async function getGameReactions(sql, code, gameId) {
 }
 
 // Toggles one reaction on a saved game for a verified club member. Removing is always allowed, even at a cap.
-export async function toggleReaction(sql, { code, gameId, rawReaction, playerName, playerToken, tokenMatches, ip }) {
+export async function toggleReaction(sql, { code, gameId, rawReaction, playerName, playerToken, tokenMatches, ip, req }) {
   const reaction = cleanReaction(rawReaction);
   const id = String(gameId || '');
   if (!id) throw fail(400, 'Choose a game to react to.');
   const k = nameKey(playerName);
-  if (!k || !playerToken) throw fail(403, 'Pick your name in the club first to react to games.');
-  const [member] = await sql`SELECT name, name_key, claim_hash, blocked_at FROM roster WHERE club = ${code} AND name_key = ${k}`;
-  if (member && member.blocked_at) throw fail(403, 'You were removed from this club by an organizer.');
-  if (!member || !member.claim_hash || !tokenMatches(member.claim_hash, playerToken)) {
+  let member = null;
+  if (k && playerToken) {
+    const [r] = await sql`SELECT name, name_key, claim_hash, blocked_at FROM roster WHERE club = ${code} AND name_key = ${k}`;
+    if (r && r.blocked_at) throw fail(403, 'You were removed from this club by an organizer.');
+    if (r && r.claim_hash && tokenMatches(r.claim_hash, playerToken)) member = r;
+  }
+  if (!member && req) {
+    const { sessionPlayer } = await import('./_session.js');
+    member = await sessionPlayer(sql, code, playerName || null, req);
+  }
+  if (!member) {
+    if (!k && !req) throw fail(403, 'Pick your name in the club first to react to games.');
     throw fail(403, 'This phone isn\'t linked to that player. Pick your name in the club first.');
   }
   await throttleReaction(sql, code, member.name_key, ip);

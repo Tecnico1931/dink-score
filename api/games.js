@@ -15,6 +15,7 @@
 // GET    /api/games?code=ABC123&audit=1[&id=g123]  -> organizer only: the history of changes to games (who, what, when, before and after), newest first
 import { checkLog } from './_rallylog.js';
 import { db, handler, send, readBody, fail, cleanCode, requireClub, cleanGame, requireOrganizer, cleanName, nameKey, reserveGames, releaseGames, requirePin, pinFrom, ownerFrom, tokenMatches, coOrganizer, verifiedSender, stampSender, clientIp } from './_db.js';
+import { sessionOrganizer } from './_session.js';
 import { audit, organizerActor, senderActor, snapshot } from './_audit.js';
 import { confirmBlocker } from './_confirm.js';
 import { refreshRatings, historyOf } from './_rating_store.js';
@@ -66,7 +67,7 @@ export default handler(async (req, res) => {
     await requirePin(club, body.pin ?? pinFrom(req), req, body.ownerToken ?? ownerFrom(req));
     const rows = await sql`UPDATE games SET deleted_at = NULL WHERE club = ${code} AND id = ${String(body.restore)} AND deleted_at IS NOT NULL RETURNING id, data`;
     if (!rows.length) throw fail(404, 'That game can no longer be restored.');
-    await audit(sql, code, rows[0].id, 'restore', await organizerActor(club, body.ownerToken ?? ownerFrom(req)), null, snapshot(rows[0].data));
+    await audit(sql, code, rows[0].id, 'restore', await organizerActor(club, body.ownerToken ?? ownerFrom(req), req), null, snapshot(rows[0].data));
     return send(res, 200, { ok: true });
   }
 
@@ -78,7 +79,8 @@ export default handler(async (req, res) => {
       playerName: body.playerName,
       playerToken: body.playerToken,
       tokenMatches,
-      ip: clientIp(req)
+      ip: clientIp(req),
+      req
     });
     return send(res, 200, out);
   }
@@ -86,9 +88,9 @@ export default handler(async (req, res) => {
   if (body.confirm) {
     // An organizer (creating phone, or the PIN in the body), or a player in the game whose phone is linked to their name.
     // A wrong PIN is just not an organizer here (still counted against the PIN limits).
-    const sender = await verifiedSender(sql, club, code, body);
+    const sender = await verifiedSender(sql, club, code, body, req);
     let by = sender === 'organizer' ? 'organizer' : null;
-    if (!by && await coOrganizer(club, body.ownerToken ?? ownerFrom(req))) by = 'organizer';
+    if (!by && (await coOrganizer(club, body.ownerToken ?? ownerFrom(req)) || await sessionOrganizer(sql, club, req))) by = 'organizer';
     if (!by && club.pin_hash && body.pin) {
       try { await requirePin(club, body.pin, req, body.ownerToken); by = 'organizer'; } catch (e) { if (e.status === 429) throw e; }
     }
@@ -103,7 +105,7 @@ export default handler(async (req, res) => {
     }
     if (row.confirmed_by) return send(res, 200, { ok: true, alreadyConfirmed: true, confirmed: { by: row.confirmed_by } });
     const rows = await sql`UPDATE games SET confirmed_by = ${by}, confirmed_at = now() WHERE club = ${code} AND id = ${id} AND deleted_at IS NULL AND confirmed_by IS NULL RETURNING confirmed_at`;
-    if (rows.length) await audit(sql, code, id, 'confirm', by === 'organizer' ? await organizerActor(club, body.ownerToken ?? ownerFrom(req)) : 'player:' + by, null, snapshot(row.data));
+    if (rows.length) await audit(sql, code, id, 'confirm', by === 'organizer' ? await organizerActor(club, body.ownerToken ?? ownerFrom(req), req) : 'player:' + by, null, snapshot(row.data));
     return send(res, 200, { ok: true, confirmed: { by, at: rows.length ? new Date(rows[0].confirmed_at).getTime() : undefined } });
   }
 
@@ -114,7 +116,7 @@ export default handler(async (req, res) => {
     if (ids.length !== 2 || ids[0] === ids[1]) throw fail(400, 'Name the two games to keep.');
     const rows = await sql`UPDATE games SET dup_ok = true WHERE club = ${code} AND id = ANY(${ids}) AND deleted_at IS NULL RETURNING id`;
     if (rows.length !== 2) throw fail(404, 'One of those games no longer exists.');
-    await audit(sql, code, ids[0], 'keep-both', await organizerActor(club, body.ownerToken ?? ownerFrom(req)), null, null, 'kept alongside ' + ids[1]);
+    await audit(sql, code, ids[0], 'keep-both', await organizerActor(club, body.ownerToken ?? ownerFrom(req), req), null, null, 'kept alongside ' + ids[1]);
     return send(res, 200, { ok: true });
   }
 
@@ -133,7 +135,7 @@ export default handler(async (req, res) => {
     g.receivedAt = old.data.receivedAt || old.data.endedAt;
     const o = old.data;
     const sameResult = JSON.stringify(o.teams) === JSON.stringify(g.teams) && JSON.stringify(o.score) === JSON.stringify(g.score) && !!o.logged === !!g.logged;
-    const organizerProved = (club.owner_hash && tokenMatches(club.owner_hash, body.ownerToken ?? ownerFrom(req))) || !!club.pin_hash;
+    const organizerProved = (club.owner_hash && tokenMatches(club.owner_hash, body.ownerToken ?? ownerFrom(req))) || !!club.pin_hash || !!(await sessionOrganizer(sql, club, req));
     const sender = o.scoredBy;
     if (sender && (sameResult || organizerProved)) { g.scoredBy = sender; if (o.scoredByPlayer) g.scoredByPlayer = o.scoredByPlayer; }
     // The rally log only stays while it still replays to the corrected game; a changed score, format or target clears it.
@@ -146,7 +148,7 @@ export default handler(async (req, res) => {
         confirmed_at = CASE WHEN ${confirmBy === undefined} THEN confirmed_at WHEN ${confirmBy ?? null}::text IS NULL THEN NULL ELSE now() END
       WHERE club = ${code} AND id = ${g.id} AND deleted_at IS NULL RETURNING id`;
     if (!rows.length) throw fail(404, 'That game no longer exists, so it could not be changed.');
-    await audit(sql, code, g.id, 'edit', await organizerActor(club, body.ownerToken ?? ownerFrom(req)), snapshot(old.data), snapshot(g), old.rally_log && !log ? 'replay cleared' : null);
+    await audit(sql, code, g.id, 'edit', await organizerActor(club, body.ownerToken ?? ownerFrom(req), req), snapshot(old.data), snapshot(g), old.rally_log && !log ? 'replay cleared' : null);
     let [{ players }] = await sql`SELECT count(*)::int AS players FROM roster WHERE club = ${code}`;
     for (const p of g.teams.flat()) {
       if (players >= 300 || /^Player \d+$/.test(p)) continue;
@@ -168,7 +170,7 @@ export default handler(async (req, res) => {
   // - scoredBy: who sent it. Achievements, challenges and seasons count only games sent from the phone linked to one of
   //   any club player (the game can be for other people), or from the club creator's phone.
   // - scoredByPlayer: only on the creating phone's games, its own verified name key, see stampSender.
-  const sender = await stampSender(sql, club, code, body, games);
+  const sender = await stampSender(sql, club, code, body, games, req);
   const now = Date.now();
   for (const g of games) g.receivedAt = now;
   // Flood protection on every request, bulk uploads included (see reserveGames in _db.js).

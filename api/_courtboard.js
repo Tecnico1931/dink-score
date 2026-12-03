@@ -12,6 +12,7 @@
 // (a linked phone, proven by its player token) do it, 'organizer' leaves it to organizers. Checking in and out yourself is always open to a linked
 // player. The board never saves a game: the scorer's normal save is what reaches the club record, so ratings can't count a game twice.
 import { fail, requireOrganizer, tokenMatches, cleanName, nameKey } from './_db.js';
+import { sessionOrganizer, sessionPlayer } from './_session.js';
 import { audit } from './_members.js';
 import * as C from './_court.js';
 import { notify, courtFreeMessages } from './_push.js';
@@ -32,11 +33,17 @@ export async function boardGet(sql, club) {
   return { board: C.view(row.data, await liveGames(sql, club.code)), version: row.version };
 }
 
-// A linked player: the name and the token of the phone that claimed it.
-async function playerFrom(sql, club, name, token) {
-  if (!name || !token) return null;
-  const [r] = await sql`SELECT name, claim_hash FROM roster WHERE club = ${club.code} AND name_key = ${nameKey(name)} AND blocked_at IS NULL`;
-  return r && r.claim_hash && tokenMatches(r.claim_hash, token) ? r.name : null;
+// A linked player: the name and the token of the phone that claimed it, or a signed-in session holding that player.
+async function playerFrom(sql, club, name, token, req) {
+  if (name && token) {
+    const [r] = await sql`SELECT name, claim_hash FROM roster WHERE club = ${club.code} AND name_key = ${nameKey(name)} AND blocked_at IS NULL`;
+    if (r && r.claim_hash && tokenMatches(r.claim_hash, token)) return r.name;
+  }
+  if (req) {
+    const s = await sessionPlayer(sql, club.code, name || null, req);
+    if (s) return s.name;
+  }
+  return null;
 }
 
 // The saved spelling of a name, or the cleaned name for a guest an organizer is adding.
@@ -50,8 +57,8 @@ async function canon(sql, club, raw) {
 export async function boardAction(sql, club, body, req) {
   const code = club.code, action = body.action;
   const hasOrg = !!(body.pin || body.ownerToken);
-  const org = hasOrg ? await requireOrganizer(club, body.pin, req, body.ownerToken) : null;
-  const me = org ? null : await playerFrom(sql, club, body.playerName || body.name, body.playerToken);
+  const org = hasOrg ? await requireOrganizer(club, body.pin, req, body.ownerToken) : await sessionOrganizer(sql, club, req);
+  const me = org ? null : await playerFrom(sql, club, body.playerName || body.name, body.playerToken, req);
   if (!org && !me) throw fail(403, 'Pick your name in the club on this phone first (or use the organizer PIN) to use the court board.');
 
   if (action === 'board-config') {

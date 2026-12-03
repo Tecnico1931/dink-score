@@ -7996,6 +7996,7 @@ async function askDone(a, status) {
   setAsk(null);
   if (status === 'approved') {
     me[club.code] = { name: a.name, token: a.token }; store.set('pb.me', me);
+    acctAutoLink(club.code);
     clubSheet = { view: 'club', msg: `An organizer approved it. This phone is now ${a.name}.` };
     showToast(`Welcome, ${a.name}`, false);
     await refreshClub(); render(); renderClub(); return;
@@ -8009,6 +8010,7 @@ async function claimName(raw, confirmNew) {
   try {
     const data = await playerCall({ action: 'claim', name, confirmNew: confirmNew === true, pin: clubSheet.claimPin || pins[club.code] || '', ownerToken: owners[club.code] || '' });
     me[club.code] = { name: data.name, token: data.playerToken }; store.set('pb.me', me);
+    acctAutoLink(club.code);
     if (!setup.names[0][0] && !setup.names[0][1] && !setup.names[1][0] && !setup.names[1][1]) { setup.names[0][0] = data.name; store.set('pb.setup', setup); }
     const after = clubSheet.afterJoin;
     clubSheet = after ? null : { view: 'club', msg: `This phone is now ${data.name}.` };

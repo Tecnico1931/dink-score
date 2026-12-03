@@ -35,7 +35,7 @@ neon.neonConfig.fetchEndpoint = () => `http://127.0.0.1:${server.address().port}
 process.env.DATABASE_URL = 'postgres://local:local@localhost/throwaway';
 
 const load = async name => (await import(pathToFileURL(path.join(root, 'api', name + '.js')).href)).default;
-const [account, club, players] = await Promise.all(['account', 'club', 'players'].map(load));
+const [account, club, players, games] = await Promise.all(['account', 'club', 'players', 'games'].map(load));
 const ORIGIN = 'https://dinkscore.vercel.app';
 let ip = 0, cookie = '';
 async function call(handler, method, { body, headers = {}, keepIp = false, jar = true } = {}) {
@@ -376,6 +376,65 @@ await step('legacy single pair is unchanged once WEBAUTHN_ORIGINS is unset', asy
   assert.equal((await postAt(B, null, { action: 'login-options' })).status, 403);
   const lo = ok(await postAt(A, null, { action: 'login-options' }));
   assert.equal(lo.options.rpId, rpId);
+});
+
+await step('account_clubs & session-backed organizer/player auth: multi-device without token rotation, CSRF check, and immediate revocation', async () => {
+  cookie = '';
+  const ownerAuth = makeAuthenticator({ rpId, origin: ORIGIN });
+  const regOwner = await signUp(ownerAuth, 'Sam Owner');
+  assert.equal(regOwner.status, 201);
+  const ownerCookie = jarOf(regOwner);
+
+  // Creating a club while signed in automatically populates account_clubs (role=owner) and account_identities.
+  const mk = ok(await call(club, 'POST', { body: { name: 'Session Club', pin: '654321' }, headers: { origin: ORIGIN, cookie: ownerCookie }, jar: false }), 201);
+  const sCode = mk.club.code;
+  const acctView = ok(await call(account, 'GET', { headers: { cookie: ownerCookie }, jar: false }));
+  assert.equal(acctView.clubs.length, 1);
+  assert.equal(acctView.clubs[0].code, sCode);
+  assert.equal(acctView.clubs[0].role, 'owner');
+
+  // Owner session authorizes organizer actions WITHOUT ownerToken or PIN (when Origin is allowed).
+  const orgOk = await call(club, 'POST', { body: { code: sCode, action: 'set-note', note: 'Session note' }, headers: { origin: ORIGIN, cookie: ownerCookie }, jar: false });
+  assert.equal(orgOk.status, 200, JSON.stringify(orgOk.json));
+  // CSRF guard: missing Origin or cross-site Sec-Fetch-Site refuses session-backed mutation (falls back to 403 no PIN).
+  assert.equal((await call(club, 'POST', { body: { code: sCode, action: 'set-note', note: 'No origin' }, headers: { cookie: ownerCookie }, jar: false })).status, 403);
+  assert.equal((await call(club, 'POST', { body: { code: sCode, action: 'set-note', note: 'Cross site' }, headers: { origin: ORIGIN, 'sec-fetch-site': 'cross-site', cookie: ownerCookie }, jar: false })).status, 403);
+
+  // Second account signs in on two "devices" (two sessions) and claims a player name while signed in.
+  const pAuth = makeAuthenticator({ rpId, origin: ORIGIN });
+  const regP = await signUp(pAuth, 'Jamie Player');
+  const pCookie1 = jarOf(regP);
+  const lo2 = ok(await postAt(ORIGIN, null, { action: 'login-options' }));
+  const pCookie2 = jarOf(await postAt(ORIGIN, null, { action: 'login', challengeId: lo2.challengeId, credential: pAuth.get(lo2.options.challenge) }));
+
+  // Claiming a name while signed in auto-links account_clubs & account_identities on the server.
+  const claimed = ok(await call(players, 'POST', { body: { code: sCode, action: 'claim', name: 'Jamie' }, headers: { origin: ORIGIN, cookie: pCookie1 }, jar: false }));
+  const pView = ok(await call(account, 'GET', { headers: { cookie: pCookie2 }, jar: false }));
+  assert.equal(pView.clubs[0].name, 'Jamie');
+  assert.equal(pView.clubs[0].role, 'member');
+
+  // Device 2 acts as Jamie purely via session cookie (no playerToken) without breaking Device 1's local token!
+  assert.equal((await call(players, 'POST', { body: { code: sCode, action: 'avatar', name: 'Jamie', avatar: { type: 'emoji', value: '🏓' } }, headers: { origin: ORIGIN, cookie: pCookie2 }, jar: false })).status, 200);
+  // Device 1's original playerToken still works (no rotation needed!).
+  assert.equal((await call(players, 'POST', { body: { code: sCode, action: 'avatar', name: 'Jamie', playerToken: claimed.playerToken, avatar: { type: 'initials' } }, jar: false })).status, 200);
+  // Saving a game with session cookie stamps scoredBy = 'jamie' without playerToken.
+  const g1 = { id: 'sess-g1', mode: 'singles', scoring: 'rally', target: 11, winBy: 2, teams: [['Jamie'], ['Alex']], score: [11, 7], rallies: 18, startedAt: Date.now() - 60000, endedAt: Date.now() };
+  assert.equal((await call(games, 'POST', { body: { code: sCode, games: [g1] }, headers: { origin: ORIGIN, cookie: pCookie2 }, jar: false })).status, 200);
+  const savedG = (await pg.query(`SELECT data FROM games WHERE id = 'sess-g1'`)).rows[0].data;
+  assert.equal(savedG.scoredBy, 'jamie');
+
+  // Promote Jamie to co-organizer: Jamie's session now authorizes organizer actions, EXCEPT delete-club (owner/PIN only).
+  assert.equal((await call(players, 'POST', { body: { code: sCode, action: 'set-role', name: 'Jamie', role: 'organizer' }, headers: { origin: ORIGIN, cookie: ownerCookie }, jar: false })).status, 200);
+  assert.equal((await call(club, 'POST', { body: { code: sCode, action: 'set-note', note: 'Co-org note' }, headers: { origin: ORIGIN, cookie: pCookie2 }, jar: false })).status, 200);
+  assert.equal((await call(club, 'POST', { body: { code: sCode, action: 'delete-club', confirm: 'Session Club' }, headers: { origin: ORIGIN, cookie: pCookie2 }, jar: false })).status, 403);
+
+  // Demote Jamie -> co-organizer session access stops immediately.
+  assert.equal((await call(players, 'POST', { body: { code: sCode, action: 'set-role', name: 'Jamie', role: 'player' }, headers: { origin: ORIGIN, cookie: ownerCookie }, jar: false })).status, 200);
+  assert.equal((await call(club, 'POST', { body: { code: sCode, action: 'set-note', note: 'Should fail' }, headers: { origin: ORIGIN, cookie: pCookie2 }, jar: false })).status, 403);
+
+  // Release Jamie -> player session access stops immediately too.
+  assert.equal((await call(players, 'POST', { body: { code: sCode, action: 'release', name: 'Jamie' }, headers: { origin: ORIGIN, cookie: ownerCookie }, jar: false })).status, 200);
+  assert.equal((await call(players, 'POST', { body: { code: sCode, action: 'avatar', name: 'Jamie', avatar: { type: 'initials' } }, headers: { origin: ORIGIN, cookie: pCookie2 }, jar: false })).status, 403);
 });
 
 console.log(`\n${passed} account checks passed`);

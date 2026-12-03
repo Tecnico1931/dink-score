@@ -5,6 +5,7 @@ import { cleanName, nameKey } from './_names.js';
 import { reportError } from './_report.js';
 import { netKey, lockSeconds, waitText } from './_limits.js';
 import { findDevice, parseDeviceKey, keyPart } from './_orgkeys.js';
+import { sessionOrganizer, sessionPlayer, sessionClubAccess } from './_session.js';
 
 let sql = null;
 let ready = null;
@@ -225,6 +226,19 @@ export function ensureSchema() {
         PRIMARY KEY (club, kind, name_key)
       )`;
       await q`CREATE INDEX IF NOT EXISTS account_identities_account ON account_identities (account_id)`;
+      // Durable club membership per signed-in account: allows session-backed organizer/player auth across devices without
+      // rotating single-phone tokens. Cascades from both accounts and clubs; player links are still verified live against roster.
+      await q`CREATE TABLE IF NOT EXISTS account_clubs (
+        account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        club text NOT NULL REFERENCES clubs(code) ON DELETE CASCADE,
+        role text NOT NULL DEFAULT 'member',
+        player_name_key text,
+        joined_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (account_id, club)
+      )`;
+      await q`CREATE INDEX IF NOT EXISTS account_clubs_club ON account_clubs (club)`;
+      await q`CREATE UNIQUE INDEX IF NOT EXISTS account_clubs_unique_player ON account_clubs (club, player_name_key) WHERE player_name_key IS NOT NULL`;
       // Email sign-in (see account.js, _mail.js). An address is stored only because signing in by email needs it; it goes with the account.
       await q`CREATE TABLE IF NOT EXISTS account_emails (
         email text PRIMARY KEY,
@@ -726,11 +740,15 @@ function pinMatches(stored, pin) {
 //   Marks are recorded before counting, so simultaneous guesses see each other. A right PIN removes its marks.
 const PIN_LIMITS = [['pin:', 5, 30, 86400], ['pinclub:', 20, 60, 3600]]; // key prefix, free tries, base wait (s), longest wait (s)
 // Returns who was let in, for the audit log: {by: 'open' | 'owner' | 'organizer' (a co-organizer, with name) | 'pin'}.
-export async function requirePin(club, pin, req, ownerToken) {
+export async function requirePin(club, pin, req, ownerToken, { session = true } = {}) {
   if (!club.pin_hash) return { by: 'open' };
   if (club.owner_hash && tokenMatches(club.owner_hash, ownerToken)) return { by: 'owner' };
   const co = await coOrganizer(club, ownerToken);
   if (co) return { by: 'organizer', name: co };
+  if (session) {
+    const sess = await sessionOrganizer(db(), club, req);
+    if (sess) return sess;
+  }
   const [digits, key] = String(pin ?? '').split(':');
   if (key && deviceKeyMatches(club, key)) return { by: 'pin' };
   if (key && parseDeviceKey(key)) {
@@ -780,8 +798,10 @@ export async function requireOrganizer(club, pin, req, ownerToken) {
   if (club.owner_hash && tokenMatches(club.owner_hash, ownerToken)) return { by: 'owner' };
   const co = await coOrganizer(club, ownerToken);
   if (co) return { by: 'organizer', name: co };
+  const sess = await sessionOrganizer(db(), club, req);
+  if (sess) return sess;
   if (!club.pin_hash) throw fail(403, 'Only organizers can do that. Set an organizer PIN from the phone that created the club.');
-  return requirePin(club, pin, req, ownerToken);
+  return requirePin(club, pin, req, ownerToken, { session: false });
 }
 
 // Proof of ownership for setting a club's first PIN: a random token handed only to the phone that created the club.
@@ -794,27 +814,42 @@ export function tokenMatches(stored, token) {
 }
 export const pinFrom = req => (req.headers || {})['x-club-pin'];
 
-// Who is sending these games: a player's name key (their phone's player token checks out), 'organizer' (the club
-// creator's phone), or null. Never trusted from the game data itself.
-export async function verifiedSender(sql, club, code, body) {
+// Who is sending these games: a player's name key (their phone's player token or signed-in session checks out), 'organizer' (the club
+// creator's phone or owner session), or null. Never trusted from the game data itself.
+export async function verifiedSender(sql, club, code, body, req) {
   if (club.owner_hash && tokenMatches(club.owner_hash, body.ownerToken)) return 'organizer';
-  return verifiedPlayer(sql, code, body);
+  const tokPlayer = await verifiedPlayer(sql, code, body);
+  if (tokPlayer) return tokPlayer;
+  if (req) {
+    const access = await sessionClubAccess(sql, club, req);
+    if (access) {
+      if (access.isOwner) return 'organizer';
+      if (access.playerKey) return access.playerKey;
+    }
+  }
+  return null;
 }
 
-// The name key whose own phone token checks out, or null. The creating phone can have one too: it is still 'organizer' for
+// The name key whose own phone token or signed-in session checks out, or null. The creating phone can have one too: it is still 'organizer' for
 // confirmation and achievements, and this is the extra fact that lets its own games earn Dinks for its own name.
-export async function verifiedPlayer(sql, code, body) {
-  if (!body.playerName || !body.playerToken) return null;
-  const k = nameKey(body.playerName);
-  const [row] = await sql`SELECT claim_hash FROM roster WHERE club = ${code} AND name_key = ${k}`;
-  return row && row.claim_hash && tokenMatches(row.claim_hash, body.playerToken) ? k : null;
+export async function verifiedPlayer(sql, code, body, req) {
+  if (body.playerName && body.playerToken) {
+    const k = nameKey(body.playerName);
+    const [row] = await sql`SELECT claim_hash FROM roster WHERE club = ${code} AND name_key = ${k}`;
+    if (row && row.claim_hash && tokenMatches(row.claim_hash, body.playerToken)) return k;
+  }
+  if (req) {
+    const p = await sessionPlayer(sql, code, body.playerName || body.name || null, req);
+    if (p) return p.name_key;
+  }
+  return null;
 }
 
 // Stamps the server-side sender facts on games about to be stored: `scoredBy` (a name key, or 'organizer') and, for the creating
 // phone only, `scoredByPlayer` (its verified own name key). Returns the sender.
-export async function stampSender(sql, club, code, body, games) {
-  const sender = await verifiedSender(sql, club, code, body);
-  const player = sender === 'organizer' ? await verifiedPlayer(sql, code, body) : null;
+export async function stampSender(sql, club, code, body, games, req) {
+  const sender = await verifiedSender(sql, club, code, body, req);
+  const player = sender === 'organizer' ? await verifiedPlayer(sql, code, body, req) : null;
   for (const g of games) {
     if (sender) g.scoredBy = sender;
     if (player) g.scoredByPlayer = player;

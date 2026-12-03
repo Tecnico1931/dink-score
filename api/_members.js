@@ -10,6 +10,7 @@
 // name. Every change is written to club_audit with who did it: 'owner', 'pin' (the PIN is shared, so no name), the
 // co-organizer's name, or the member themselves.
 import { fail, requireOrganizer, cleanName, nameKey, tokenMatches } from './_db.js';
+import { sessionPlayer, unlinkAccountPlayer, setAccountClubRole } from './_session.js';
 import { pendingRequests } from './_approvals.js';
 import { undoKind } from './_undo.js';
 
@@ -29,6 +30,7 @@ export async function changeRole(sql, code, actor, row, role) {
     if (n >= MAX_ORGANIZERS) throw fail(400, `A club can have up to ${MAX_ORGANIZERS} co-organizers.`);
   }
   await sql`UPDATE roster SET role = ${role} WHERE club = ${code} AND name_key = ${nameKey(row.name)}`;
+  await setAccountClubRole(sql, code, nameKey(row.name), role ? 'organizer' : 'member');
   await audit(sql, code, actor, role ? 'promote' : 'demote', row.name, { from: row.role || 'player', to: role || 'player' });
 }
 
@@ -47,9 +49,11 @@ export async function memberAction(sql, club, body, req) {
   if (action === 'leave') {
     const k = targetKey(body.name);
     const [row] = await sql`SELECT name, role, claim_hash FROM roster WHERE club = ${code} AND name_key = ${k}`;
-    if (!row || !row.claim_hash || !tokenMatches(row.claim_hash, body.playerToken)) throw fail(403, "This phone isn't linked to that player.");
+    const own = !!(row && row.claim_hash && tokenMatches(row.claim_hash, body.playerToken)) || !!(await sessionPlayer(sql, code, body.name, req));
+    if (!row || !own) throw fail(403, "This phone isn't linked to that player.");
     await sql`UPDATE roster SET claim_hash = NULL, role = NULL, dupr_rating = NULL, dupr_set_at = NULL, rewards_public = false WHERE club = ${code} AND name_key = ${k}`;
     await sql`DELETE FROM account_identities WHERE club = ${code} AND kind = 'player' AND name_key = ${k}`;
+    await unlinkAccountPlayer(sql, code, k, { dropMemberRow: true });
     await sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`; // the phone that left no longer follows their fixtures
     await audit(sql, code, { by: 'member', name: row.name }, 'leave', row.name, row.role ? { hadRole: row.role } : null);
     return { ok: true };
@@ -97,6 +101,7 @@ export async function memberAction(sql, club, body, req) {
     if (!row.claim_hash && !block) throw fail(404, "That name isn't linked to a phone.");
     await sql`UPDATE roster SET claim_hash = NULL, role = NULL, dupr_rating = NULL, dupr_set_at = NULL, rewards_public = false, blocked_at = ${block ? new Date().toISOString() : null} WHERE club = ${code} AND name_key = ${k}`;
     await sql`DELETE FROM account_identities WHERE club = ${code} AND kind = 'player' AND name_key = ${k}`;
+    await unlinkAccountPlayer(sql, code, k, { dropMemberRow: true });
     await sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`;
     await audit(sql, code, actor, 'remove', row.name, { block, hadRole: row.role || 'player' });
     return { ok: true };

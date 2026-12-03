@@ -78,7 +78,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
 
   if (action === 'league-result' || action === 'league-challenge' || action === 'league-answer') {
     // Players in the match and organizers by default; any club member when the organizer allowed it.
-    const sender = await verifiedSender(sql, club, code, body);
+    const sender = await verifiedSender(sql, club, code, body, req);
     let organizer = sender === 'organizer';
     if (!organizer && club.pin_hash && body.pin) { // a wrong PIN is just not an organizer here (still counted against the PIN limits)
       try { await requirePin(club, body.pin, req, body.ownerToken); organizer = true; } catch (e) { if (e.status === 429) throw e; }
@@ -97,7 +97,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
       }));
       const endedAt = Math.min(now + 864e5, Math.max(Date.UTC(2015, 0, 1), Math.trunc(Number(body.endedAt)) || now));
       const game = PO.playoffGame(league, matchId, endedAt);
-      if (game) await recordGame(sql, club, code, league, Object.assign(game, { startedAt: endedAt }), body, now, body.rallyLog);
+      if (game) await recordGame(sql, club, code, league, Object.assign(game, { startedAt: endedAt }), body, now, body.rallyLog, req);
       return { body: { league: present(league) } };
     }
     const { league, out } = await mutate(sql, code, id, lg => fix(() => {
@@ -106,7 +106,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
       if (r.changed) r.opened = W.openedWeek(lg, before, now); // the week before was just played: this one opens, and its players hear it once
       return r;
     }));
-    await recordGame(sql, club, code, league, out.game, body, now, body.rallyLog);
+    await recordGame(sql, club, code, league, out.game, body, now, body.rallyLog, req);
     if (out.changed && out.match && out.match.teams) await notify(sql, code, leagueResultMessages(league, out.match, actor.name)); // the match's players: result is in, no score
     if (out.opened) await notify(sql, code, leagueWeekMessages(league, out.opened));
     return { body: { league: present(league) } };
@@ -145,7 +145,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
 
   if (action === 'league-correct') {
     const { league, out } = await mutate(sql, code, id, lg => fix(() => L.correctLeagueResult(lg, String(body.matchId || ''), body.score, now)));
-    await correctGame(sql, club, code, out.game, body, 'league score corrected');
+    await correctGame(sql, club, code, out.game, body, 'league score corrected', req);
     return { body: { league: present(league) } };
   }
   if (action === 'league-playoffs-start') {
@@ -157,7 +157,7 @@ export async function leagueAction(sql, club, body, req, { now = Date.now(), ran
     const { league } = await mutate(sql, code, id, lg => fix(() => { PO.correctPlayoff(lg, matchId, body.score, now); }));
     const [row] = await sql`SELECT ended_at FROM games WHERE club = ${code} AND id = ${`${id}-po-${matchId}`} AND deleted_at IS NULL`;
     const game = row && PO.playoffGame(league, matchId, Number(row.ended_at));
-    if (game) await correctGame(sql, club, code, Object.assign(game, { startedAt: game.endedAt }), body, 'playoff score corrected');
+    if (game) await correctGame(sql, club, code, Object.assign(game, { startedAt: game.endedAt }), body, 'playoff score corrected', req);
     return { body: { league: present(league) } };
   }
   if (action === 'league-schedule' || action === 'league-reschedule') await rememberZone(sql, code, body.tz); // times are typed in the organizer's zone
