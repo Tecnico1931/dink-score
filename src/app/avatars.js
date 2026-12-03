@@ -91,7 +91,7 @@ function gamesHTML(c) {
     const join = c.joinId === g.id ? `<form class="club-form" data-form="game-join" style="margin-top:10px"><label class="lab" for="game-secret">Game secret \u2014 shown on the scoring phone, on its club page under "Score from your Apple Watch"</label><input id="game-secret" class="field-input" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="the game's secret"><button type="submit" class="btn btn-ink">Open and score</button></form>` : '';
     return `<div class="game" style="list-style:none"><div class="lines">${line(g.teams, g.score, g.winner, g.serving, 0)}${line(g.teams, g.score, g.winner, g.serving, 1)}</div><div class="meta"><span>${esc(when)}</span><span class="tag">${g.mode === 'doubles' ? 'Doubles' : 'Singles'}</span><span class="tag">${g.scoring === 'rally' ? 'Rally' : 'Side-out'} to ${Number(g.target)}</span></div>${btn}${join}</div>`;
   }).join('');
-  const fin = clubGames().slice().sort((x, y) => (y.endedAt || 0) - (x.endedAt || 0)).slice(0, 5);
+  const fin = clubGames().toSorted((x, y) => (y.endedAt || 0) - (x.endedAt || 0)).slice(0, 5);
   const finRows = fin.length ? '<h3 style="margin:18px 0 6px">Just finished</h3>' + fin.map(g => `<div class="game" style="list-style:none"><div class="lines">${line(g.teams, g.score, g.winner, null, 0)}${line(g.teams, g.score, g.winner, null, 1)}</div></div>`).join('') : '';
   return `<h2 id="club-h">Games going on</h2>
   <p>Every live game in ${esc(club.name)}, with players and the score as it stands. Anyone in the club can watch; scoring a game needs its secret, so a tap on one court never lands on another.</p>

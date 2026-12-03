@@ -70,34 +70,33 @@ async function readCapped(res, controller) {
 export async function fetchSheetCsv(link, fetchImpl = (...a) => globalThis.fetch(...a)) {
   let url = sheetCsvUrl(link);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    for (let hop = 0; ; hop++) {
-      let res;
-      try {
-        res = await fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: controller.signal, headers: { Accept: 'text/csv' } });
-      } catch (err) {
-        if (err && err.status) throw err;
-        throw bad(controller.signal.aborted ? 'Google took too long to answer. Try again.' : 'Could not reach Google Sheets. Try again.', 502);
-      }
-      if (res.status >= 300 && res.status < 400) {
-        const loc = res.headers.get('location');
-        let next = null;
-        try { next = loc ? new URL(loc, url).href : null; } catch {}
-        if (hop >= MAX_HOPS || !next || !allowedHop(next)) throw bad(NOT_SHARED, 422); // a sign-in page is the usual reason. 422, not 403: the app treats 403 as a wrong organizer PIN
-        url = next;
-        continue;
-      }
-      if (res.status === 404) throw bad('Google could not find that sheet. Check the link.', 404);
-      if (res.status === 401 || res.status === 403) throw bad(NOT_SHARED, 422);
-      if (res.status !== 200) throw bad(`Google answered with an error (${res.status}). Check the link and the sharing setting.`, 502);
-      const type = String(res.headers.get('content-type') || '').toLowerCase();
-      if (!type.startsWith('text/csv')) throw bad(type.startsWith('text/html') ? NOT_SHARED : NOT_SHEET, type.startsWith('text/html') ? 422 : 400);
-      let text;
-      try { text = await readCapped(res, controller); }
-      catch (err) { if (err && err.status) throw err; throw bad(controller.signal.aborted ? 'Google took too long to answer. Try again.' : 'Could not read that sheet. Try again.', 502); }
-      if (!text.trim()) throw bad('That sheet is empty.');
-      return text;
+  const timeoutSignal = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = AbortSignal.any([controller.signal, timeoutSignal]);
+  for (let hop = 0; ; hop++) {
+    let res;
+    try {
+      res = await fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal, headers: { Accept: 'text/csv' } });
+    } catch (err) {
+      if (err && err.status) throw err;
+      throw bad(signal.aborted ? 'Google took too long to answer. Try again.' : 'Could not reach Google Sheets. Try again.', 502);
     }
-  } finally { clearTimeout(timer); }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      let next = null;
+      try { next = loc ? new URL(loc, url).href : null; } catch {}
+      if (hop >= MAX_HOPS || !next || !allowedHop(next)) throw bad(NOT_SHARED, 422); // a sign-in page is the usual reason. 422, not 403: the app treats 403 as a wrong organizer PIN
+      url = next;
+      continue;
+    }
+    if (res.status === 404) throw bad('Google could not find that sheet. Check the link.', 404);
+    if (res.status === 401 || res.status === 403) throw bad(NOT_SHARED, 422);
+    if (res.status !== 200) throw bad(`Google answered with an error (${res.status}). Check the link and the sharing setting.`, 502);
+    const type = String(res.headers.get('content-type') || '').toLowerCase();
+    if (!type.startsWith('text/csv')) throw bad(type.startsWith('text/html') ? NOT_SHARED : NOT_SHEET, type.startsWith('text/html') ? 422 : 400);
+    let text;
+    try { text = await readCapped(res, controller); }
+    catch (err) { if (err && err.status) throw err; throw bad(signal.aborted ? 'Google took too long to answer. Try again.' : 'Could not read that sheet. Try again.', 502); }
+    if (!text.trim()) throw bad('That sheet is empty.');
+    return text;
+  }
 }

@@ -45,7 +45,7 @@ let app = '';
   const dir = path.join(__dirname, 'src', 'app');
   const names = fs.readFileSync(path.join(dir, 'manifest'), 'utf8').split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean);
   const files = fs.readdirSync(dir).filter(n => n.endsWith('.js')).map(n => n.slice(0, -3)).sort();
-  if (new Set(names).size !== names.length || names.slice().sort().join() !== files.join()) throw new Error('src/app/manifest and the src/app/*.js files must list the same modules, once each');
+  if (new Set(names).size !== names.length || names.toSorted().join() !== files.join()) throw new Error('src/app/manifest and the src/app/*.js files must list the same modules, once each');
   let next = body, at = -1, loose = '';
   for (const name of names) {
     const a = `/*MODULE-START:${name}*/`, z = `/*MODULE-END:${name}*/`, code = fs.readFileSync(path.join(dir, name + '.js'), 'utf8');

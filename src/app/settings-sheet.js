@@ -15,7 +15,7 @@ function closeSettings() {
 function renderSettings() {
   const root = $('#sheet9');
   if (!root) return;
-  if (!settingsOpen) { root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!settingsOpen) { root.replaceChildren(); root._html = root._key = ''; return; }
   const prefersDark = !!(darkMQ && darkMQ.matches);
   const themeNote = display.outdoor
     ? 'Sunlight contrast is on, so the app stays bright white until you turn it off.'

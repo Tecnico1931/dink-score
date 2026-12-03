@@ -74,7 +74,7 @@ function renderTour() {
     announce(`${NEWS.title}. ${newsItems().length} updates. Press Got it to close.`);
     return;
   }
-  if (tourStep === null) { root.innerHTML = ''; return; }
+  if (tourStep === null) { root.replaceChildren(); return; }
   const steps = tourSteps();
   tourStep = Math.max(0, Math.min(tourStep, steps.length - 1));
   const s = steps[tourStep];

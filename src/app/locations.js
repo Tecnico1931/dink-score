@@ -148,7 +148,7 @@ const geoAddrId = ctx => (ctx === 'sheet' ? 'loc-address' : 'loc-new-' + ctx.rep
 let geoCoder = null; // one per visit: its cache and its one-request-a-second pacing
 function geoRun(text) {
   if (!geoCoder) {
-    const timed = (u, init) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 10000); return fetch(u, Object.assign({}, init, { signal: c.signal })).finally(() => clearTimeout(t)); };
+    const timed = (u, init) => fetch(u, Object.assign({}, init, typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(10000) } : {}));
     geoCoder = makeGeocoder(timed, { online: () => navigator.onLine !== false });
   }
   return geoCoder(text);

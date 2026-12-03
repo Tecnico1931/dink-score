@@ -128,7 +128,7 @@ function renderEvents(force) {
   if (!root) return;
   const open = !!(evScreen && club);
   for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = open; } // the page behind is out of reach while the screen is open
-  if (!open) { if (root._html) { root.innerHTML = ''; root._html = ''; } return; }
+  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } return; }
   if (!force && evTyping()) { evPending = true; return; }
   evPending = false;
   const html = evHTML();

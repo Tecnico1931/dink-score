@@ -7,7 +7,8 @@ if (/github\.io$/.test(location.hostname)) {
     const savedPlayers = JSON.parse(localStorage.getItem('pb.roster') || '[]');
     if (!localStorage.getItem('pb.movedToNewSite') && (games.length || savedPlayers.length)) {
       const json = JSON.stringify({ v: 1, games, roster: savedPlayers, setup: JSON.parse(localStorage.getItem('pb.setup') || 'null'), tutorialSeen: !!localStorage.getItem('pb.tutorialSeen') });
-      hash = '#import=' + btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      let bin = ''; for (const b of new TextEncoder().encode(json)) bin += String.fromCharCode(b);
+      hash = '#import=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       localStorage.setItem('pb.movedToNewSite', '1');
     }
   } catch {}
@@ -42,7 +43,8 @@ let importedCount = 0;
 if (location.hash.startsWith('#import=')) {
   try {
     const b64 = location.hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
-    const data = JSON.parse(decodeURIComponent(escape(atob(b64 + '==='.slice((b64.length + 3) % 4)))));
+    const bytes = Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), ch => ch.charCodeAt(0));
+    const data = JSON.parse(new TextDecoder().decode(bytes));
     const have = store.get('pb.games', []);
     const ids = new Set(have.map(g => g.id));
     const incoming = (Array.isArray(data.games) ? data.games : []).slice(0, 2000).map(cleanImportedGame).filter(g => g && !ids.has(g.id));

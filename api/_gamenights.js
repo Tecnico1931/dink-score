@@ -73,7 +73,7 @@ export function cleanAudience(raw) {
 // (so reminders and the app say the same thing) and carries `locationId`; older nights keep their free text.
 export function formatNight(row, rsvpRows = [], places = null) {
   const place = places && row.location_id ? places.get(row.location_id) : null;
-  const list = rsvpRows.slice().sort((a, b) => {
+  const list = rsvpRows.toSorted((a, b) => {
     const ta = a.updated_at ? new Date(a.updated_at).getTime() : 0;
     const tb = b.updated_at ? new Date(b.updated_at).getTime() : 0;
     return ta - tb || String(a.name).localeCompare(String(b.name));

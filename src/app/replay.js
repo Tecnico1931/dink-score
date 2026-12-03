@@ -110,7 +110,7 @@ chart(m, n, names, esc, controls = true) {
 /*REPLAYCHART-END*/
 function renderReplay() {
   const root = $('#sheet7');
-  if (!replay) { root.innerHTML = ''; lockBody(!!(logForm || shareSheet || (live && live.open))); return; }
+  if (!replay) { root.replaceChildren(); lockBody(!!(logForm || shareSheet || (live && live.open))); return; }
   lockBody(true);
   const r = replay, g = r.g;
   const head = `<div class="sheet-head"><h2 id="rp-h">Replay</h2><button type="button" class="x" data-act="replay-close" aria-label="Close replay">✕</button></div>`;

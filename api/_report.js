@@ -92,10 +92,7 @@ export async function reportError(kind, raw) {
   if (now - windowStart > 60000) { windowStart = now; sent = 0; }
   if (++sent > MAX_PER_MINUTE) return false;
   try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 3000);
-    await fetch(process.env.ERROR_REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cleanReport(kind, raw)), signal: ctl.signal });
-    clearTimeout(t);
+    await fetch(process.env.ERROR_REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cleanReport(kind, raw)), signal: AbortSignal.timeout(3000) });
     return true;
   } catch { return false; } // reporting must never break a request
 }

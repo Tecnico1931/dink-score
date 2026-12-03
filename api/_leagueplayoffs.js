@@ -8,7 +8,7 @@ import { build, advance, correct, champion, isReady, rounds } from './_bracket.j
 import { divisionTable } from './_league.js';
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
-const clone = x => JSON.parse(JSON.stringify(x));
+const clone = x => structuredClone(x);
 export const MAX_TOP = 8;
 
 // The qualifiers, best seed first. Only entries that played at least one match qualify.

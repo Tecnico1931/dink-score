@@ -39,7 +39,7 @@ export async function refreshRatings(sql, club) {
   if (state && state.version === VERSION && state.digest === digest) return false;
   const rows = await sql`SELECT data, confirmed_by FROM games WHERE club = ${code} AND deleted_at IS NULL ORDER BY ended_at, id`;
   const games = rows.map(r => ({ ...r.data, ...(r.confirmed_by ? { confirmed: true } : {}) })).filter(g => counts(g, required));
-  const sorted = [...games].sort((a, b) => a.endedAt - b.endedAt);
+  const sorted = games.toSorted((a, b) => a.endedAt - b.endedAt);
   const now = compute(games);
   const hist = rowsOf(sorted, now.changes);
   const ops = [

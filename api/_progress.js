@@ -120,7 +120,7 @@ export function seasonStandings(games, season, mode) {
 
 // Everything per player: achievements, weekly challenges and trophies.
 export function computeProgress(games, now = Date.now(), cuts = []) {
-  const sorted = [...games].sort((a, b) => a.endedAt - b.endedAt);
+  const sorted = games.toSorted((a, b) => a.endedAt - b.endedAt);
   // Forecasts and ratings used to judge achievements and challenges (Giant killer, upsets, Two point five) come from
   // verified games only, so results sent from other phones can't be used to set them up.
   const { pA, after } = replay(sorted.filter(g => verified(g) && !g.hold));

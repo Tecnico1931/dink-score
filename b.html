@@ -319,7 +319,7 @@ const BK = (() => {
   const TEAM = ['var(--blue)', 'var(--green)'];
   // Team names and logos (from a sheet import): ev.teamInfo is [{ players: [a, b], name, logo }]. A team is found by its
   // players, whichever way round they are listed. Without a name a team is shown as its players, as before.
-  const tkey = t => t.slice().sort().join('|');
+  const tkey = t => t.toSorted().join('|');
   const TI = new WeakMap();
   const infoOf = (ev, t) => {
     const l = ev && ev.teamInfo;
@@ -583,7 +583,7 @@ const BK = (() => {
     // Round by round results, for events that are played in rounds.
     if (d.rounds.length && !tv) {
       const cur = d.rounds.find(r => r.status !== 'done') || d.rounds[d.rounds.length - 1];
-      parts.push(`<section class="pub-sec" aria-labelledby="pub-rd"><h2 id="pub-rd">${pool ? 'Pool rounds' : 'Rounds'}</h2><ol class="pub-rounds">${d.rounds.slice().reverse().map(r => `<li><div class="card"><h2>${esc(r.title)}${r === cur && d.status === 'live' ? ' · now' : ''}</h2><ul>${r.matches.map(m => BK.lineHTML(m, d)).join('')}</ul>${r.byes.length ? `<p class="pub-note">Sitting out: ${esc(r.byes.join(', '))}</p>` : ''}</div></li>`).join('')}</ol></section>`);
+      parts.push(`<section class="pub-sec" aria-labelledby="pub-rd"><h2 id="pub-rd">${pool ? 'Pool rounds' : 'Rounds'}</h2><ol class="pub-rounds">${d.rounds.toReversed().map(r => `<li><div class="card"><h2>${esc(r.title)}${r === cur && d.status === 'live' ? ' · now' : ''}</h2><ul>${r.matches.map(m => BK.lineHTML(m, d)).join('')}</ul>${r.byes.length ? `<p class="pub-note">Sitting out: ${esc(r.byes.join(', '))}</p>` : ''}</div></li>`).join('')}</ol></section>`);
     }
     main.innerHTML = parts.join('');
     fit();

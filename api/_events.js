@@ -26,7 +26,7 @@ export const FORMATS = ['roundrobin', 'pool_knockout', 'single_elim', 'double_el
 export const MAX_PLAYERS = 32;
 export const MAX_COURTS = 8;
 const clamp = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-const clone = x => JSON.parse(JSON.stringify(x));
+const clone = x => structuredClone(x);
 
 export function createEvent(input, now = Date.now(), rand = Math.random) {
   if (!input || typeof input !== 'object') throw bad('Event details are missing.');
@@ -124,7 +124,7 @@ export function cleanRefs(input, players) {
 }
 
 // Looks a team up by its players (order does not matter); { name, logo } or null.
-export const teamKey = t => t.slice().sort().join('|');
+export const teamKey = t => t.toSorted().join('|');
 const infoMap = ev => new Map((ev.teamInfo || []).map(i => [teamKey(i.players), i]));
 
 const makeRound = (n, status, matches, players) => {

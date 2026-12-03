@@ -46,7 +46,7 @@ function renderLeagues(force) {
   if (!root) return;
   const open = !!(lgScreen && club);
   const ev = $('#events'); if (ev) ev.inert = open; // the events screen behind is out of reach while this one is open
-  if (!open) { if (root._html) { root.innerHTML = ''; root._html = ''; } for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el && !evScreen) el.inert = false; } return; }
+  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el && !evScreen) el.inert = false; } return; }
   for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = true; }
   if (!force && lgTyping()) return;
   const html = lgHTML();
@@ -279,7 +279,7 @@ function lgLadderHTML(s, L) {
       <div class="ev-actions">${mineD && o.state === 'open' ? btn(o, 'accept', 'Accept') : ''}${mineD ? btn(o, 'decline', 'Decline') : ''}${mineC ? btn(o, 'withdraw', 'Withdraw') : ''}</div></li>`; }).join('')}</ul></section>` : '';
   const waiting = clubOps().filter(o => o.type === 'league-result' && o.leagueId === L.id);
   const pending = waiting.length ? `<section class="ev-sec" aria-labelledby="lg-wait"><h3 id="lg-wait">Waiting to send</h3><ul class="note">${waiting.map(o => `<li>${esc(lgName(o.challenger))} challenged ${esc(lgName(o.defender))}: ${o.score[0]}–${o.score[1]}</li>`).join('')}</ul></section>` : '';
-  const past = L.seasons.length ? `<section class="ev-sec"><h3>Past seasons</h3>${L.seasons.slice().reverse().map(p => `<details class="ev-more"><summary>${esc(p.label)}</summary><ol class="note">${p.order.map(o => `<li>${esc(lgName(o))}</li>`).join('')}</ol></details>`).join('')}</section>` : '';
+  const past = L.seasons.length ? `<section class="ev-sec"><h3>Past seasons</h3>${L.seasons.toReversed().map(p => `<details class="ev-more"><summary>${esc(p.label)}</summary><ol class="note">${p.order.map(o => `<li>${esc(lgName(o))}</li>`).join('')}</ol></details>`).join('')}</section>` : '';
   return `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}
     <p class="note">${esc(L.season)} · ${L.mode === 'doubles' ? 'Doubles' : 'Singles'}, ${L.scoring === 'rally' ? 'rally scoring' : 'side-out'} to ${L.target} · challenge up to ${L.jump} above${L.decayDays ? ` · idle ${L.decayDays} days = one place down` : ''}</p>
     <section class="ev-sec" aria-labelledby="lg-lad"><h3 id="lg-lad">Ladder</h3>${rows}</section>${openCh}${form}${pending}${recent}${past}${lgOrgHTML(s, L)}`;

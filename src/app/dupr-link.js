@@ -78,7 +78,7 @@ function dssoSetPlayer(name, snap) { const c = dsso.cfg; if (c && c.players) { i
 function renderDsso() {
   const root = $('#sheet6'); if (!root) return;
   const u = dssoUI, c = dssoCfg();
-  if (!u || !c) { root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!u || !c) { root.replaceChildren(); root._html = root._key = ''; return; }
   let inner;
   if (u.view === 'connect') {
     inner = `<div class="sheet-head"><h2 id="dsso-h">Connect ${esc(u.name)} to DUPR</h2><button type="button" class="x" data-dsso="close" aria-label="Close">✕</button></div>

@@ -24,7 +24,7 @@ const RW_SOUNDS = {
 // mutes Web Audio, is bypassed by setting the page's audio session to 'playback' (iOS 16.4+) or, failing that, by playing a silent <audio> clip.
 let rwAudioCtx = null, rwSilentEl = null, rwSilentTimer = 0, rwSoundMaster = null, rwSoundTimer = 0;
 function rwSilentSrc() {
-  const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), s = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), enc = new TextEncoder(), s = (o, t) => b.set(enc.encode(t), o);
   s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true);
   b.fill(128, 44); // 8-bit silence
