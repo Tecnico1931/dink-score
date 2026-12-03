@@ -110,8 +110,8 @@ chart(m, n, names, esc, controls = true) {
 /*REPLAYCHART-END*/
 function renderReplay() {
   const root = $('#sheet7');
-  if (!replay) { root.replaceChildren(); lockBody(!!(logForm || shareSheet || (live && live.open))); return; }
-  lockBody(true);
+  if (!root) return;
+  if (!replay) { closeSheet(root); return; }
   const r = replay, g = r.g;
   const head = `<div class="sheet-head"><h2 id="rp-h">Replay</h2><button type="button" class="x" data-act="replay-close" aria-label="Close replay">✕</button></div>`;
   let body;
@@ -129,8 +129,8 @@ function renderReplay() {
         <button type="button" class="btn btn-ink" data-act="replay-play"></button>
         <button type="button" class="btn btn-soft" data-act="replay-next" aria-label="Next rally">Next<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`;
   }
-  root.innerHTML = `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rp-h"><span class="grip"></span>${head}
-    <p class="rp-title">${esc(teamLabel(g.teams[0]))} vs ${esc(teamLabel(g.teams[1]))}, ${Number(g.score[0])}–${Number(g.score[1])}</p>${body}</div></div>`;
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="rp-h"><div class="sheet"><span class="grip"></span>${head}
+    <p class="rp-title">${esc(teamLabel(g.teams[0]))} vs ${esc(teamLabel(g.teams[1]))}, ${Number(g.score[0])}–${Number(g.score[1])}</p>${body}</div></dialog>`, 'replay:' + g.id + ':' + r.status, kind => { if (kind === 'close') closeReplay(); });
   if (r.status === 'ready') updateReplay();
   const first = root.querySelector('[data-act="replay-play"]') || root.querySelector('.x');
   if (first) first.focus();

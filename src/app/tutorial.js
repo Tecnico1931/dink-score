@@ -60,35 +60,42 @@ function tourSheetOpen() {
     || (typeof evScreen !== 'undefined' && evScreen)
     || (typeof lgScreen !== 'undefined' && lgScreen));
 }
+let tourFrom = null;
 function renderTour() {
   const root = $('#tour');
+  if (!root) return;
   if (tourStep === null && newsOpen && !(live && live.open) && !tourSheetOpen()) {
-    if (root.querySelector('.news')) return;
+    if (root.querySelector && root.querySelector('.news')) return;
     newsFrom = document.activeElement;
-    root.innerHTML = `<div class="tour-bg"><div class="tour news" role="dialog" aria-modal="true" aria-labelledby="news-h">
+    setSheet(root, `<dialog class="tour-dlg" closedby="any" aria-labelledby="news-h"><div class="tour news">
       <div class="tour-body"><span class="count">New in Dink Score</span><h2 id="news-h">${NEWS.title}</h2>
         <div class="news-list">${newsItems().map(([icon, t, body]) => `<div class="news-item"><span class="news-ic" aria-hidden="true">${icon}</span><div><b>${t}</b><p>${body}</p></div></div>`).join('')}</div></div>
       <div class="tour-foot"><button class="btn btn-ball" data-news="done" id="news-ok" style="flex:1">Got it</button></div>
-    </div></div>`;
+    </div></dialog>`, 'news', kind => { if (kind === 'close') closeNews(); });
     const btn = $('#news-ok'); if (btn) { try { btn.focus({ preventScroll: true }); } catch {} }
     announce(`${NEWS.title}. ${newsItems().length} updates. Press Got it to close.`);
     return;
   }
-  if (tourStep === null) { root.replaceChildren(); return; }
+  if (tourStep === null) { closeSheet(root); return; }
   const steps = tourSteps();
   tourStep = Math.max(0, Math.min(tourStep, steps.length - 1));
   const s = steps[tourStep];
   const last = tourStep === steps.length - 1;
-  root.innerHTML = `<div class="tour-bg"><div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-h">
+  if (!(root.querySelector && root.querySelector('.tour:not(.news)'))) tourFrom = document.activeElement;
+  setSheet(root, `<dialog class="tour-dlg" closedby="any" aria-labelledby="tour-h"><div class="tour">
     <div class="tour-art">${last ? '' : '<button class="tour-skip" data-tour="done">Skip</button>'}${s.art}</div>
     <div class="tour-body"><span class="count">Step ${tourStep + 1} of ${steps.length}</span><h2 id="tour-h">${s.title}</h2>${s.body}</div>
     <div class="tour-foot"><div class="dots" aria-hidden="true">${steps.map((_, i) => `<i class="${i === tourStep ? 'on' : ''}"></i>`).join('')}</div>
       ${tourStep > 0 ? '<button class="btn btn-soft" data-tour="back">Back</button>' : ''}
       <button class="btn ${last ? 'btn-ball' : 'btn-ink'}" data-tour="${last ? 'done' : 'next'}" id="tour-next">${last ? 'Start playing' : 'Next'}</button></div>
-  </div></div>`;
+  </div></dialog>`, 'tour:' + tourStep, kind => { if (kind === 'close') closeTour(); });
   const btn = $('#tour-next'); if (btn) { try { btn.focus({ preventScroll: true }); } catch {} }
 }
-function closeTour() { tourStep = null; store.set('pb.tutorialSeen', true); renderTour(); }
+function closeTour() {
+  const back = tourFrom; tourFrom = null;
+  tourStep = null; store.set('pb.tutorialSeen', true); renderTour();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
+}
 let tourTouchX = null;
 document.addEventListener('touchstart', e => { if (tourStep !== null && e.target.closest && e.target.closest('.tour')) tourTouchX = e.touches[0].clientX; }, { passive: true });
 document.addEventListener('touchend', e => {

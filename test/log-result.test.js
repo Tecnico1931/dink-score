@@ -1,10 +1,11 @@
 // Checks for UX-18: one-tap target score pills (11 / 15 / 21) in "Log a result".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { module as appModule, page } from './helpers/app.js';
+import { module as appModule, page, section } from './helpers/app.js';
 
 const html = page();
 const logMod = appModule('log-result');
+const { setSheet, closeSheet } = new Function(`${section('DIALOG')}\nreturn { setSheet, closeSheet };`)();
 
 function makeEnv(form) {
   const sheet2 = { innerHTML: '', replaceChildren() { this.innerHTML = ''; } };
@@ -25,11 +26,11 @@ function makeEnv(form) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const seg = (attr, opts, val, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button type="button" ${attr}="${v}" aria-pressed="${String(v) === String(val)}">${l}</button>`).join('')}</div>`;
   const run = new Function(
-    '$', 'esc', 'seg', 'lockBody', 'TEAM_COLOR', 'TEAM_NAME', 'ICON', 'rosterNames', 'chipsHTML', 'announce', 'setup', 'live', 'club', 'pickup', 'hasOrganizer', 'logForm',
+    '$', 'esc', 'seg', 'setSheet', 'closeSheet', 'TEAM_COLOR', 'TEAM_NAME', 'ICON', 'rosterNames', 'chipsHTML', 'announce', 'setup', 'live', 'club', 'pickup', 'hasOrganizer', 'logForm',
     `${logMod}\nreturn { logTarget, renderLog, syncLogTargetPill, setLogScoreTarget, getForm: () => logForm };`
   );
   const api = run(
-    $, esc, seg, () => {}, ['var(--blue)', 'var(--green)'], ['Blue', 'Green'], { share: '' },
+    $, esc, seg, setSheet, closeSheet, ['var(--blue)', 'var(--green)'], ['Blue', 'Green'], { share: '' },
     () => [], () => '', msg => announcements.push(msg),
     { mode: 'doubles', target: form.target }, null, null, null, () => false, form
   );

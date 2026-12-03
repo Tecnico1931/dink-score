@@ -456,7 +456,9 @@ function canShareFiles() {
   }
   return shareFilesOK;
 }
+let shareOpener = null;
 function openShare(g, pending) {
+  shareOpener = typeof document !== 'undefined' ? document.activeElement : null;
   let theme = store.get('pb.shareTheme', 'night');
   if (theme !== 'day') theme = 'night';
   shareSheet = { kind: 'game', title: 'Share result', alt: 'The result card that will be shared', filename: 'dink-score-result.png', data: shareCardData(g, pending), theme, url: null, file: null, token: 0, gameId: pending || !club || pickup ? null : g.id, link: null };
@@ -464,6 +466,7 @@ function openShare(g, pending) {
   updateSharePreview();
 }
 function openRecapShare(data) {
+  shareOpener = typeof document !== 'undefined' ? document.activeElement : null;
   let theme = store.get('pb.shareTheme', 'night');
   if (theme !== 'day') theme = 'night';
   shareSheet = { kind: 'recap', title: `Share ${data.year} recap`, alt: `The ${data.year} year-in-review card that will be shared`, filename: `dink-score-${data.year}-recap.png`, data, theme, url: null, file: null, token: 0, gameId: null, link: null };
@@ -471,22 +474,24 @@ function openRecapShare(data) {
   updateSharePreview();
 }
 function closeShare() {
+  const back = shareOpener; shareOpener = null;
   if (shareSheet && shareSheet.url) URL.revokeObjectURL(shareSheet.url);
   shareSheet = null;
   renderShare();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
 }
 function renderShare() {
   const root = $('#sheet5');
-  if (!shareSheet) { root.replaceChildren(); lockBody(!!(logForm || (live && live.open))); return; }
-  lockBody(true);
+  if (!root) return;
+  if (!shareSheet) { closeSheet(root); return; }
   const share = canShareFiles();
-  root.innerHTML = `<div class="sheet-bg share"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-h"><span class="grip"></span>
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="share-h"><div class="sheet"><span class="grip"></span>
     <div class="sheet-head"><h2 id="share-h">${esc(shareSheet.title || 'Share result')}</h2><button type="button" class="x" data-act="share-close" aria-label="Close">✕</button></div>
     <div class="share-prev busy"><img alt="${esc(shareSheet.alt || 'The result card that will be shared')}"></div>
     ${seg('data-share-theme', [['night', 'Night'], ['day', 'Day']], shareSheet.theme)}
     <div class="btns">${share ? `<button type="button" class="btn btn-ball block" data-act="share-go" disabled>Share…</button>` : ''}
       <button type="button" class="btn ${share ? 'btn-soft' : 'btn-ball'} block" data-act="share-save" disabled>Save image</button></div>
-    <div id="share-link">${shareLinkHTML()}</div></div></div>`;
+    <div id="share-link">${shareLinkHTML()}</div></div></dialog>`, 'share:' + shareSheet.kind, kind => { if (kind === 'close') closeShare(); });
 }
 function setShareTheme(theme) {
   if (!shareSheet || (theme !== 'night' && theme !== 'day') || theme === shareSheet.theme) return;

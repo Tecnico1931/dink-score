@@ -47,6 +47,7 @@ function launchConfetti(winner) {
   clearConfetti();
   const burst = document.createElement('div');
   burst.className = 'celebration-confetti';
+  burst.setAttribute('popover', 'manual');
   burst.setAttribute('aria-hidden', 'true');
   const colors = Celebration.palette(winner);
   for (let i = 0; i < 20; i++) {
@@ -61,6 +62,7 @@ function launchConfetti(winner) {
     burst.appendChild(piece);
   }
   document.body.appendChild(burst);
+  if (burst.showPopover) { try { burst.showPopover(); } catch {} }
   confettiTimer = setTimeout(clearConfetti, 1100);
 }
 function playCelebrationSound() {

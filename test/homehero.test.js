@@ -40,13 +40,14 @@ test('New game is a tile next to Log a result and opens a bottom sheet instead o
   assert.ok(!play.includes('new-h') && !play.includes('data-act="start"'), 'Play no longer renders the setup card inline');
   assert.match(html, /<div id="sheet10"><\/div>/);
   const sheet = between('function newGameHTML()', 'function renderNewGame()');
-  assert.match(sheet, /role="dialog" aria-modal="true" aria-labelledby="new-h"/);
+  assert.match(sheet, /<dialog class="sheet-dlg" closedby="any" aria-labelledby="new-h">/);
   for (const part of ['data-act="new-close"', 'data-act="start"', 'id="setup-opts-panel"', 'class="teams"', 'class="roster"']) assert.ok(sheet.includes(part), part);
   has(/if \(act === 'new-open'\) \{ newGameOpen = true; render\(\); return; \}/);
-  has(/if \(e\.key === 'Escape' && newGameOpen\)/); // Escape closes the sheet
-  has(/closest\('#sheet10'\) && e\.target\.classList\.contains\('sheet-bg'\)\) \{ closeNewGame\(\)/); // so does a tap on the backdrop
+  has(/setSheet\(root, newGameHTML\(\), 'new', kind => \{ if \(kind === 'close'\) closeNewGame\(\); \}\)/); // native <dialog closedby="any"> dismiss syncs state
+  has(/if \(e\.key === 'Escape' && newGameOpen && addingPlayer\)/); // Escape while + Add is open closes the input first
   has(/function beginGame\(\) \{\n  newGameOpen = false;/); // Start game closes the sheet
-  has(/function lockBody\(on\) \{ if \(shareSheet \|\| newGameOpen\)/); // the page behind does not scroll while it is open
+  assert.doesNotMatch(html, /function lockBody\(/, 'scroll locking via lockBody() is removed');
+  assert.match(html, /\.sheet \{[^}]*overscroll-behavior: contain;/, 'scrollable sheet prevents background scroll chaining');
 });
 
 test('Saved players has a + Add chip that keeps the new-player input hidden until tapped', () => {

@@ -103,7 +103,6 @@ const Inbox = {
 
 let inboxOpen = false, inboxOpener = null, inboxNeeds = [], inboxMem = Inbox.parse(null), inboxKnown = null, inboxNew = new Set();
 let inboxLeagues = null, inboxLeaguesAt = 0, inboxLeaguesFor = '', inboxAsked = '', inboxClub = '';
-let inboxHeld = false; // true while this sheet keeps the page behind inert
 let evLoadedFor = ''; // the club whose events evSummary holds (set where it is fetched)
 const inboxStore = () => store.get('pb.inbox', {});
 
@@ -153,7 +152,6 @@ function bellButtonHTML() {
   const n = Inbox.count(inboxNeeds, inboxMem);
   return `<button class="bell-btn" data-act="inbox-open" aria-haspopup="dialog" aria-label="${Inbox.label(n)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0112 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 004 0"/></svg>${n ? `<span class="bell-n" aria-hidden="true">${n > 9 ? '9+' : n}</span>` : ''}</button>`;
 }
-function inboxBehind(off) { for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = off || !!(evScreen && club); } }
 function openInbox() {
   if (!club) return;
   inboxOpener = document.activeElement; inboxNew = new Set();
@@ -176,7 +174,7 @@ function inboxItemHTML(x, fresh) {
 function renderInbox() {
   const root = $('#sheet11');
   if (!root) return;
-  if (!inboxOpen || !club) { if (inboxHeld) { inboxHeld = false; inboxBehind(false); } root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!inboxOpen || !club) { closeSheet(root); return; }
   const news = inboxMem.log;
   const body = `<div class="sheet-head"><h2 id="inbox-h" tabindex="-1">Inbox</h2><button type="button" class="x" data-act="inbox-close" aria-label="Close">✕</button></div>
     ${inboxNeeds.length ? `<h3 class="inbox-sec">Needs you</h3><ul class="inbox-list">${inboxNeeds.map(x => inboxItemHTML(x, false)).join('')}</ul>` : ''}
@@ -184,8 +182,7 @@ function renderInbox() {
     ${inboxNeeds.length || news.length ? '' : '<p class="note">You are all caught up. Game night changes, games to confirm, live events and league results show up here.</p>'}
     <p class="note">Built on this phone from your club's data. Nothing is stored on the server.</p>
     <div class="btns">${myName() ? (myToken() ? '<button type="button" class="btn btn-soft" data-act="notify-open">Notification settings</button>' : '') : '<button type="button" class="btn btn-soft" data-act="inbox-pick-name">Pick your name for push alerts</button>'}<button type="button" class="btn btn-soft" data-act="inbox-close">Done</button></div>`;
-  setSheet(root, `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="inbox-h"><span class="grip"></span>${body}</div></div>`, 'inbox');
-  inboxHeld = true; inboxBehind(true);
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="inbox-h"><div class="sheet"><span class="grip"></span>${body}</div></dialog>`, 'inbox', kind => { if (kind === 'close') closeInbox(); });
 }
 function inboxGo(go) {
   inboxOpen = false; inboxNew = new Set(); renderInbox();

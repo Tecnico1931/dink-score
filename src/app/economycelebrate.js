@@ -65,9 +65,10 @@ function rwWinFx() {
     pieces += rwFxPiece(fx, i, `left:${left.toFixed(1)}%;top:${top}%;--x:${x.toFixed(1)}vmin;--y:${y.toFixed(1)}vmin;--r:${(i % 2 ? 1 : -1) * (40 + i * 18)}deg;--d:${(i % 6) * 50}ms`);
   }
   const box = document.createElement('div');
-  box.className = 'rw-fx'; box.dataset.fx = fx.kind; box.setAttribute('aria-hidden', 'true');
+  box.className = 'rw-fx'; box.dataset.fx = fx.kind; box.setAttribute('popover', 'manual'); box.setAttribute('aria-hidden', 'true');
   box.innerHTML = pieces;
   document.body.appendChild(box);
+  if (box.showPopover) { try { box.showPopover(); } catch {} }
   rwFxTimer = setTimeout(rwFxClear, 1500); // longest piece: 250 ms delay + 1.1 s motion
   return true;
 }

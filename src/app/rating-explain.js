@@ -25,7 +25,7 @@ function closeRatingExplain() {
 function renderRatingExplain() {
   const root = $('#sheet8');
   if (!root) return;
-  if (!ratingExplain) { root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!ratingExplain) { closeSheet(root); return; }
   const { name, mode, scope } = ratingExplain;
   const ex = DR.explain(explainGamesFor(scope), mode, name);
   const modeLabel = mode === 'singles' ? 'Singles' : 'Doubles';
@@ -56,5 +56,5 @@ function renderRatingExplain() {
       <div class="exp-why"><p>${esc(t.reason)}</p>${t.notes.map(n => `<p class="exp-note">${esc(n)}</p>`).join('')}</div>
       <div class="btns">${showProfileBtn ? `<button type="button" class="btn btn-soft" data-act="explain-profile">Open ${esc(ex.player)}’s profile</button>` : ''}<button type="button" class="btn btn-ink" data-act="explain-close">Done</button></div>`;
   }
-  setSheet(root, `<div class="sheet-bg explain"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="exp-h"><span class="grip"></span>${inner}</div></div>`, name + '|' + mode + '|' + scope);
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="exp-h"><div class="sheet"><span class="grip"></span>${inner}</div></dialog>`, name + '|' + mode + '|' + scope, kind => { if (kind === 'close') closeRatingExplain(); });
 }
