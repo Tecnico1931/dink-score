@@ -98,7 +98,10 @@ test('fetch: clear errors for not shared, not found, not a sheet, empty and too 
 
 test('fetch: gives up after 8 seconds and when the network fails', async () => {
   const t0 = Date.now();
-  const hang = (url, { signal }) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
+  const hang = (url, { signal }) => new Promise((_, rej) => {
+    const keep = setTimeout(() => {}, 5000); // keep the Node 22 event loop alive like a real socket while AbortSignal.timeout's unref'd timer fires
+    signal.addEventListener('abort', () => { clearTimeout(keep); rej(new Error('aborted')); }, { once: true });
+  });
   const mod = await import('../api/_gsheet.js');
   assert.equal(mod.TIMEOUT_MS, 8000);
   const realTimeout = AbortSignal.timeout;
