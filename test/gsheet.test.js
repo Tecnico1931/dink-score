@@ -101,13 +101,13 @@ test('fetch: gives up after 8 seconds and when the network fails', async () => {
   const hang = (url, { signal }) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
   const mod = await import('../api/_gsheet.js');
   assert.equal(mod.TIMEOUT_MS, 8000);
-  const real = setTimeout;
-  // run the timer fast: swap the global for this call only
-  globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms === 8000 ? 20 : ms, ...a);
+  const realTimeout = AbortSignal.timeout;
+  // run the timer fast: swap AbortSignal.timeout for this call only
+  AbortSignal.timeout = ms => realTimeout.call(AbortSignal, ms === 8000 ? 20 : ms);
   try {
     const err = await fetchSheetCsv(`https://docs.google.com/spreadsheets/d/${ID}/edit`, hang).catch(e => e);
     assert.equal(err.status, 502); assert.match(err.message, /too long/);
-  } finally { globalThis.setTimeout = real; }
+  } finally { AbortSignal.timeout = realTimeout; }
   assert.ok(Date.now() - t0 < 2000);
   const down = await fetchSheetCsv(`https://docs.google.com/spreadsheets/d/${ID}/edit`, async () => { throw new Error('ECONNRESET'); }).catch(e => e);
   assert.equal(down.status, 502);

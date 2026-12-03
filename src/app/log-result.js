@@ -33,7 +33,7 @@ function openLog() {
 }
 function renderLog() {
   const root = $('#sheet2');
-  if (!logForm) { root.innerHTML = ''; if (!(live && live.open)) lockBody(false); return; }
+  if (!logForm) { root.replaceChildren(); if (!(live && live.open)) lockBody(false); return; }
   lockBody(true);
   const f = logForm;
   const n = f.mode === 'doubles' ? 2 : 1;

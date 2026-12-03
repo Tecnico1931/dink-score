@@ -35,7 +35,7 @@ const num = (v, d = 0) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : d);
 // [{name, club: 0|1, rating, games, provisional}] and `clubs` the two names, the viewer's own first.
 // Copied field by field, so a field added to a rating row later stays private until it is listed here.
 export function linkStandingView(mode, clubs, rows) {
-  const sorted = rows.slice().sort((a, b) => (a.provisional ? 1 : 0) - (b.provisional ? 1 : 0) || b.rating - a.rating || b.games - a.games || String(a.name).localeCompare(String(b.name)));
+  const sorted = rows.toSorted((a, b) => (a.provisional ? 1 : 0) - (b.provisional ? 1 : 0) || b.rating - a.rating || b.games - a.games || String(a.name).localeCompare(String(b.name)));
   let rank = 0;
   return {
     v: 1,

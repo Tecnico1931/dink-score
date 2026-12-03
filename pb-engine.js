@@ -3,7 +3,7 @@
 // (between PB-START/END) and the app runs that copy. Date.now() stamps startedAt/endedAt, as on both sides before.
 // The Swift copy (watch/) can't share code: rerun `node tools/pb-vectors.mjs` after any change here.
 // The last line, `export { ... }`, is also the list of names the app's `PB` exposes: keep it one line.
-const clone = o => JSON.parse(JSON.stringify(o));
+const clone = o => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 function newGame(cfg) {
   const doubles = cfg.mode === 'doubles';
   const first = cfg.first || 0;

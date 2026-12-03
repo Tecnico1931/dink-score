@@ -37,7 +37,7 @@ function expectedScore(pA, target) {
 function compute(games, { cap = CAP } = {}) {
   const tables = { doubles: new Map(), singles: new Map() };
   const changes = {}, pA = {}, after = {};
-  const sorted = [...games].sort((a, b) => a.endedAt - b.endedAt);
+  const sorted = games.toSorted((a, b) => a.endedAt - b.endedAt);
   for (const g of sorted) {
     const tot = g.score[0] + g.score[1];
     if (!tot) continue;

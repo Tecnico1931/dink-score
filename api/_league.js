@@ -23,7 +23,7 @@ import { checkScore } from './_bracket.js';
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 export const MAX_ENTRIES = 32;
 export const MIN_PER_DIVISION = 3;
-const clone = x => JSON.parse(JSON.stringify(x));
+const clone = x => structuredClone(x);
 const clamp = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const optClamp = (v, lo, hi, d) => (v === undefined || v === null || v === '' ? d : clamp(v, lo, hi, d));
 const keyOf = names => names.map(n => n.toLowerCase()).sort().join('|');
@@ -167,7 +167,7 @@ export function weekByes(L, w) {
 // ranking by head-to-head win rate (exact integer cross-multiplication). If 'h2h' splits `group` into smaller sub-groups,
 // each sub-group re-checks 'h2h' (strictly smaller, so guaranteed to terminate) before moving to the remaining rules.
 function bucketBy(list, cmp) {
-  const sorted = list.slice().sort(cmp), out = [];
+  const sorted = list.toSorted(cmp), out = [];
   for (const r of sorted) {
     if (!out.length || cmp(out[out.length - 1][0], r) !== 0) out.push([r]);
     else out[out.length - 1].push(r);
@@ -177,7 +177,7 @@ function bucketBy(list, cmp) {
 
 function rankGroup(group, rules, matches) {
   if (group.length <= 1) return group;
-  if (!rules.length) return group.slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (!rules.length) return group.toSorted((a, b) => a.name.localeCompare(b.name));
   const [rule, ...rest] = rules;
   if (rule === 'diff' || rule === 'pf') {
     return bucketBy(group, (a, b) => b[rule] - a[rule]).flatMap(b => rankGroup(b, rest, matches));
@@ -498,7 +498,7 @@ export function view(L, now = Date.now()) {
     out.tables = L.divisions.map((dv, d) => ({ label: dv.label, rows: divisionTable(L, d) }));
     out.weeks.forEach((w, i) => { w.byes = weekByes(L, L.weeks[i]); w.matches.forEach((m, j) => { m.when = slotOf(L.weeks[i], L.weeks[i].matches[j]); }); });
     out.current = (L.weeks.find(w => w.matches.some(m => m.status === 'pending')) || {}).n || L.weeks.length;
-    out.history = (L.history || []).slice().reverse(); // newest first; a league made before history existed starts with none
+    out.history = (L.history || []).toReversed(); // newest first; a league made before history existed starts with none
   } else {
     out.rows = ladderRows(L, now);
     out.rows.forEach(r => { r.canChallenge = challengeable(L, r.index, now).map(i => L.entries[i]); });

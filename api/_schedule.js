@@ -60,7 +60,7 @@ export function roundRobin(count, courts = 1) {
 // matches: [{ teams: [[names], [names]], score: [a, b] | null }]. Only matches with a score count.
 // Ranked by wins, then point differential, then points scored, then name; the last two keep the order stable.
 export function standings(rows, matches, { by = 'player' } = {}) {
-  const id = names => (by === 'team' ? names.slice().sort((a, b) => a.localeCompare(b)).join(' & ') : null);
+  const id = names => (by === 'team' ? names.toSorted((a, b) => a.localeCompare(b)).join(' & ') : null);
   const table = new Map(rows.map(r => [typeof r === 'string' ? r : r.id, { id: typeof r === 'string' ? r : r.id, name: typeof r === 'string' ? r : r.name || r.id, played: 0, wins: 0, losses: 0, pf: 0, pa: 0 }]));
   for (const m of matches) {
     if (!m || !m.score || !m.teams) continue;
@@ -79,4 +79,4 @@ export function standings(rows, matches, { by = 'player' } = {}) {
   return list.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
-export const teamId = names => names.slice().sort((a, b) => a.localeCompare(b)).join(' & ');
+export const teamId = names => names.toSorted((a, b) => a.localeCompare(b)).join(' & ');

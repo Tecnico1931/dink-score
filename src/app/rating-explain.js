@@ -25,7 +25,7 @@ function closeRatingExplain() {
 function renderRatingExplain() {
   const root = $('#sheet8');
   if (!root) return;
-  if (!ratingExplain) { root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!ratingExplain) { root.replaceChildren(); root._html = root._key = ''; return; }
   const { name, mode, scope } = ratingExplain;
   const ex = DR.explain(explainGamesFor(scope), mode, name);
   const modeLabel = mode === 'singles' ? 'Singles' : 'Doubles';

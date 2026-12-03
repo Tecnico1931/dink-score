@@ -7,7 +7,7 @@ const html = page();
 const logMod = appModule('log-result');
 
 function makeEnv(form) {
-  const sheet2 = { innerHTML: '' };
+  const sheet2 = { innerHTML: '', replaceChildren() { this.innerHTML = ''; } };
   const inputs = { 0: { value: form.score[0] }, 1: { value: form.score[1] } };
   const pills = {
     0: { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },

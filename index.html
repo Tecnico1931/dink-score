@@ -2000,7 +2000,7 @@ if (typeof document !== 'undefined') {
 /*PB-START*/
 // Generated from pb-engine.js by build.cjs: edit that file, not this block.
 const PB = (() => {
-  const clone = o => JSON.parse(JSON.stringify(o));
+  const clone = o => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
   function newGame(cfg) {
     const doubles = cfg.mode === 'doubles';
     const first = cfg.first || 0;
@@ -2106,7 +2106,7 @@ const DR = (() => {
   function compute(games, { cap = CAP } = {}) {
     const tables = { doubles: new Map(), singles: new Map() };
     const changes = {}, pA = {}, after = {};
-    const sorted = [...games].sort((a, b) => a.endedAt - b.endedAt);
+    const sorted = games.toSorted((a, b) => a.endedAt - b.endedAt);
     for (const g of sorted) {
       const tot = g.score[0] + g.score[1];
       if (!tot) continue;
@@ -2266,7 +2266,7 @@ const BK = (() => {
   const TEAM = ['var(--blue)', 'var(--green)'];
   // Team names and logos (from a sheet import): ev.teamInfo is [{ players: [a, b], name, logo }]. A team is found by its
   // players, whichever way round they are listed. Without a name a team is shown as its players, as before.
-  const tkey = t => t.slice().sort().join('|');
+  const tkey = t => t.toSorted().join('|');
   const TI = new WeakMap();
   const infoOf = (ev, t) => {
     const l = ev && ev.teamInfo;
@@ -2775,7 +2775,8 @@ if (/github\.io$/.test(location.hostname)) {
     const savedPlayers = JSON.parse(localStorage.getItem('pb.roster') || '[]');
     if (!localStorage.getItem('pb.movedToNewSite') && (games.length || savedPlayers.length)) {
       const json = JSON.stringify({ v: 1, games, roster: savedPlayers, setup: JSON.parse(localStorage.getItem('pb.setup') || 'null'), tutorialSeen: !!localStorage.getItem('pb.tutorialSeen') });
-      hash = '#import=' + btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      let bin = ''; for (const b of new TextEncoder().encode(json)) bin += String.fromCharCode(b);
+      hash = '#import=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       localStorage.setItem('pb.movedToNewSite', '1');
     }
   } catch {}
@@ -2810,7 +2811,8 @@ let importedCount = 0;
 if (location.hash.startsWith('#import=')) {
   try {
     const b64 = location.hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
-    const data = JSON.parse(decodeURIComponent(escape(atob(b64 + '==='.slice((b64.length + 3) % 4)))));
+    const bytes = Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), ch => ch.charCodeAt(0));
+    const data = JSON.parse(new TextDecoder().decode(bytes));
     const have = store.get('pb.games', []);
     const ids = new Set(have.map(g => g.id));
     const incoming = (Array.isArray(data.games) ? data.games : []).slice(0, 2000).map(cleanImportedGame).filter(g => g && !ids.has(g.id));
@@ -3073,12 +3075,10 @@ async function api(path, opts = {}) {
   let res;
   // A request that hangs (weak signal at the courts) gives up after 15 seconds and counts as offline, so syncing retries
   // instead of waiting on it forever.
-  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined;
   try {
-    res = await fetch('/api/' + path, Object.assign({ headers: { 'Content-Type': 'application/json' }, cache: 'no-store' }, ctrl ? { signal: ctrl.signal } : {}, opts));
+    res = await fetch('/api/' + path, Object.assign({ headers: { 'Content-Type': 'application/json' }, cache: 'no-store' }, signal ? { signal } : {}, opts));
   } catch { throw Object.assign(new Error("Can't reach the server. Check your connection."), { offline: true }); }
-  finally { if (timer) clearTimeout(timer); }
   if (res.status === 304 && known) {
     const same = JSON.parse(known.text);
     Object.defineProperty(same, 'notModified', { value: true });
@@ -3940,7 +3940,7 @@ function inboxItemHTML(x, fresh) {
 function renderInbox() {
   const root = $('#sheet11');
   if (!root) return;
-  if (!inboxOpen || !club) { if (inboxHeld) { inboxHeld = false; inboxBehind(false); } root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!inboxOpen || !club) { if (inboxHeld) { inboxHeld = false; inboxBehind(false); } root.replaceChildren(); root._html = root._key = ''; return; }
   const news = inboxMem.log;
   const body = `<div class="sheet-head"><h2 id="inbox-h" tabindex="-1">Inbox</h2><button type="button" class="x" data-act="inbox-close" aria-label="Close">✕</button></div>
     ${inboxNeeds.length ? `<h3 class="inbox-sec">Needs you</h3><ul class="inbox-list">${inboxNeeds.map(x => inboxItemHTML(x, false)).join('')}</ul>` : ''}
@@ -5207,7 +5207,7 @@ const RW_SOUNDS = {
 // mutes Web Audio, is bypassed by setting the page's audio session to 'playback' (iOS 16.4+) or, failing that, by playing a silent <audio> clip.
 let rwAudioCtx = null, rwSilentEl = null, rwSilentTimer = 0, rwSoundMaster = null, rwSoundTimer = 0;
 function rwSilentSrc() {
-  const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), s = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), enc = new TextEncoder(), s = (o, t) => b.set(enc.encode(t), o);
   s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true);
   b.fill(128, 44); // 8-bit silence
@@ -6232,7 +6232,7 @@ function clubHomeHTML(c) {
 function renderClub() {
   const root = $('#sheet3');
   if (!root) return;
-  if (!clubSheet) { watchStopScan(); acctStopConditional(); youHome = false; root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!clubSheet) { watchStopScan(); acctStopConditional(); youHome = false; root.replaceChildren(); root._html = root._key = ''; return; }
   const c = clubSheet;
   if (c.view !== 'watch-link') watchStopScan();
   if (c.view !== 'account') acctStopConditional();
@@ -6672,11 +6672,11 @@ function monthCard(games) {
     }
   }
   const list = [...players.values()];
-  const active = [...list].sort((a, b) => b.g - a.g || b.w - a.w)[0];
-  const winner = [...list].sort((a, b) => b.w - a.w || a.g - b.g)[0];
+  const active = list.toSorted((a, b) => b.g - a.g || b.w - a.w)[0];
+  const winner = list.toSorted((a, b) => b.w - a.w || a.g - b.g)[0];
   const margin = g => Math.abs(Number(g.score[0]) - Number(g.score[1]));
-  const biggest = [...mine].sort((a, b) => margin(b) - margin(a) || b.endedAt - a.endedAt)[0];
-  const closest = [...mine].sort((a, b) => margin(a) - margin(b) || Math.max(...b.score) - Math.max(...a.score))[0];
+  const biggest = mine.toSorted((a, b) => margin(b) - margin(a) || b.endedAt - a.endedAt)[0];
+  const closest = mine.toSorted((a, b) => margin(a) - margin(b) || Math.max(...b.score) - Math.max(...a.score))[0];
   const who = n => `<button class="pl-link" data-player="${esc(n)}">${esc(n)}</button>`;
   const res = g => { const w = g.winner, l = 1 - w; return `${esc(teamLabel(g.teams[w]))} ${Number(g.score[w])}–${Number(g.score[l])}`; };
   const facts = [
@@ -6750,7 +6750,7 @@ function newGameHTML() {
 function renderNewGame() {
   const root = $('#sheet10');
   if (!root) return;
-  if (!newGameOpen) { if (root._html) { root.innerHTML = ''; root._html = root._key = ''; if (!(live && live.open)) lockBody(!!logForm); } return; }
+  if (!newGameOpen) { if (root._html) { root.replaceChildren(); root._html = root._key = ''; if (!(live && live.open)) lockBody(!!logForm); } return; }
   lockBody(true);
   const hadSheet = !!root.querySelector('.sheet');
   setSheet(root, newGameHTML(), 'new');
@@ -6820,7 +6820,7 @@ function leaderStats(games, mode) {
   const { tables } = DR.compute(games);
   const now = Date.now();
   const extra = new Map();
-  for (const g of [...games].sort((a, b) => a.endedAt - b.endedAt)) {
+  for (const g of games.toSorted((a, b) => a.endedAt - b.endedAt)) {
     if ((g.mode === 'singles' ? 'singles' : 'doubles') !== mode) continue;
     for (const t of [0, 1]) for (const n of g.teams[t]) {
       const k = n.trim().toLowerCase();
@@ -6871,7 +6871,7 @@ function leadersView() {
         ${typeof Rewards !== 'undefined' ? Rewards.titleHTML(p.name) : ''}
         <span class="pstats"><span>${p.wins}–${p.games - p.wins}</span>${duprChip(p.name)}<span>${p.diff > 0 ? '+' : ''}${p.diff} pts</span><span class="rel" title="Reliability"><i><b style="width:${p.rel}%"></b></i>${p.rel}%</span></span></span></button>
       <span class="pr"><span class="rating">${r2(p.rating)}</span>${deltaBtnHTML(p.name, p.delta, ratingMode, scopeKey)}</span></div>`).join('')}</section>`;
-  const by = (f, label, fmt) => { const top = [...rows].sort((a, b) => f(b) - f(a))[0]; return top && f(top) > 0 ? `<button data-player="${esc(top.name)}"><span class="aw-k">${label}</span><span class="aw-name">${esc(top.name)}</span><span class="aw-v">${fmt(top)}</span></button>` : ''; };
+  const by = (f, label, fmt) => { const top = rows.toSorted((a, b) => f(b) - f(a))[0]; return top && f(top) > 0 ? `<button data-player="${esc(top.name)}"><span class="aw-k">${label}</span><span class="aw-name">${esc(top.name)}</span><span class="aw-v">${fmt(top)}</span></button>` : ''; };
   const awards = [by(p => p.wins, 'Most wins', p => p.wins), by(p => p.best, 'Longest win streak', p => p.best), by(p => p.diff, 'Best point difference', p => '+' + p.diff), by(p => p.games, 'Most games', p => p.games)].join('');
   return head + podiumHTML + list + (awards ? `<section><h2>Club honors</h2><div class="awards" style="margin-top:10px">${awards}</div></section>` : '') + (info ? pastChampionsHTML(ratingMode) : '');
 }
@@ -6959,7 +6959,7 @@ function renderCourt() {
   const behind = off => { for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = off || !!(evScreen && club); } }; // the page behind is out of reach while the court is up
   const ae = document.activeElement, keyOf = el => el.dataset.rally != null ? `[data-rally="${el.dataset.rally}"]` : el.dataset.act ? `[data-act="${el.dataset.act}"]` : el.matches('.sheet h2') ? '.sheet h2' : '';
   const keep = root.contains(ae) && ae !== root ? keyOf(ae) : null;
-  if (!live || !live.open) { root.innerHTML = ''; behind(false); lockBody(!!logForm); return; }
+  if (!live || !live.open) { root.replaceChildren(); behind(false); lockBody(!!logForm); return; }
   behind(true); lockBody(true);
   const s = live.state, cfg = s.cfg;
   const callParts = PB.call(s);
@@ -7273,7 +7273,7 @@ function openLog() {
 }
 function renderLog() {
   const root = $('#sheet2');
-  if (!logForm) { root.innerHTML = ''; if (!(live && live.open)) lockBody(false); return; }
+  if (!logForm) { root.replaceChildren(); if (!(live && live.open)) lockBody(false); return; }
   lockBody(true);
   const f = logForm;
   const n = f.mode === 'doubles' ? 2 : 1;
@@ -7455,7 +7455,7 @@ chart(m, n, names, esc, controls = true) {
 /*REPLAYCHART-END*/
 function renderReplay() {
   const root = $('#sheet7');
-  if (!replay) { root.innerHTML = ''; lockBody(!!(logForm || shareSheet || (live && live.open))); return; }
+  if (!replay) { root.replaceChildren(); lockBody(!!(logForm || shareSheet || (live && live.open))); return; }
   lockBody(true);
   const r = replay, g = r.g;
   const head = `<div class="sheet-head"><h2 id="rp-h">Replay</h2><button type="button" class="x" data-act="replay-close" aria-label="Close replay">✕</button></div>`;
@@ -7998,7 +7998,7 @@ function closeShare() {
 }
 function renderShare() {
   const root = $('#sheet5');
-  if (!shareSheet) { root.innerHTML = ''; lockBody(!!(logForm || (live && live.open))); return; }
+  if (!shareSheet) { root.replaceChildren(); lockBody(!!(logForm || (live && live.open))); return; }
   lockBody(true);
   const share = canShareFiles();
   root.innerHTML = `<div class="sheet-bg share"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-h"><span class="grip"></span>
@@ -8300,7 +8300,7 @@ function achievementsHTML(name) {
 function trophiesHTML(name) {
   const p = progressOf(name);
   if (!p || !p.trophies.length) return '';
-  return `<div class="field" style="margin:0"><span class="lab">Trophies</span><div class="trophies">${p.trophies.slice().reverse().map(t => `<div class="trophy-chip p${t.place}"><span>${MEDAL[t.place - 1]}</span><div><b>${esc(t.name)}</b><small>${t.mode === 'singles' ? 'Singles' : 'Doubles'} ${PLACE[t.place - 1].toLowerCase()}, ${Number(t.rating).toFixed(2)}</small></div></div>`).join('')}</div></div>`;
+  return `<div class="field" style="margin:0"><span class="lab">Trophies</span><div class="trophies">${p.trophies.toReversed().map(t => `<div class="trophy-chip p${t.place}"><span>${MEDAL[t.place - 1]}</span><div><b>${esc(t.name)}</b><small>${t.mode === 'singles' ? 'Singles' : 'Doubles'} ${PLACE[t.place - 1].toLowerCase()}, ${Number(t.rating).toFixed(2)}</small></div></div>`).join('')}</div></div>`;
 }
 function rivalriesHTML(name, mode) {
   const k = name.trim().toLowerCase();
@@ -8442,7 +8442,7 @@ function gamesHTML(c) {
     const join = c.joinId === g.id ? `<form class="club-form" data-form="game-join" style="margin-top:10px"><label class="lab" for="game-secret">Game secret \u2014 shown on the scoring phone, on its club page under "Score from your Apple Watch"</label><input id="game-secret" class="field-input" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="the game's secret"><button type="submit" class="btn btn-ink">Open and score</button></form>` : '';
     return `<div class="game" style="list-style:none"><div class="lines">${line(g.teams, g.score, g.winner, g.serving, 0)}${line(g.teams, g.score, g.winner, g.serving, 1)}</div><div class="meta"><span>${esc(when)}</span><span class="tag">${g.mode === 'doubles' ? 'Doubles' : 'Singles'}</span><span class="tag">${g.scoring === 'rally' ? 'Rally' : 'Side-out'} to ${Number(g.target)}</span></div>${btn}${join}</div>`;
   }).join('');
-  const fin = clubGames().slice().sort((x, y) => (y.endedAt || 0) - (x.endedAt || 0)).slice(0, 5);
+  const fin = clubGames().toSorted((x, y) => (y.endedAt || 0) - (x.endedAt || 0)).slice(0, 5);
   const finRows = fin.length ? '<h3 style="margin:18px 0 6px">Just finished</h3>' + fin.map(g => `<div class="game" style="list-style:none"><div class="lines">${line(g.teams, g.score, g.winner, null, 0)}${line(g.teams, g.score, g.winner, null, 1)}</div></div>`).join('') : '';
   return `<h2 id="club-h">Games going on</h2>
   <p>Every live game in ${esc(club.name)}, with players and the score as it stands. Anyone in the club can watch; scoring a game needs its secret, so a tap on one court never lands on another.</p>
@@ -9665,7 +9665,7 @@ const geoAddrId = ctx => (ctx === 'sheet' ? 'loc-address' : 'loc-new-' + ctx.rep
 let geoCoder = null; // one per visit: its cache and its one-request-a-second pacing
 function geoRun(text) {
   if (!geoCoder) {
-    const timed = (u, init) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 10000); return fetch(u, Object.assign({}, init, { signal: c.signal })).finally(() => clearTimeout(t)); };
+    const timed = (u, init) => fetch(u, Object.assign({}, init, typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(10000) } : {}));
     geoCoder = makeGeocoder(timed, { online: () => navigator.onLine !== false });
   }
   return geoCoder(text);
@@ -10180,7 +10180,7 @@ function playerProfile(name, mode, games) {
   const key = name.trim().toLowerCase();
   const isMe = n => n.trim().toLowerCase() === key;
   const { tables, changes } = DR.compute(games);
-  const asc = [...games].sort((a, b) => a.endedAt - b.endedAt)
+  const asc = games.toSorted((a, b) => a.endedAt - b.endedAt)
     .filter(g => (g.mode === 'singles' ? 'singles' : 'doubles') === mode && g.teams.some(t => t.some(isMe)));
   const series = [{ r: DR.START }];
   const partners = new Map(), opps = new Map();
@@ -10280,7 +10280,7 @@ document.addEventListener('keydown', e => {
 });
 function renderProfile() {
   const root = $('#sheet4');
-  if (!profile) { duprEdit = null; root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!profile) { duprEdit = null; root.replaceChildren(); root._html = root._key = ''; return; }
   const rated = ratedGames();
   if (profile.recap) {
     chartGeo = null;
@@ -10356,7 +10356,7 @@ function closeRatingExplain() {
 function renderRatingExplain() {
   const root = $('#sheet8');
   if (!root) return;
-  if (!ratingExplain) { root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!ratingExplain) { root.replaceChildren(); root._html = root._key = ''; return; }
   const { name, mode, scope } = ratingExplain;
   const ex = DR.explain(explainGamesFor(scope), mode, name);
   const modeLabel = mode === 'singles' ? 'Singles' : 'Doubles';
@@ -10656,7 +10656,7 @@ function closeSettings() {
 function renderSettings() {
   const root = $('#sheet9');
   if (!root) return;
-  if (!settingsOpen) { root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!settingsOpen) { root.replaceChildren(); root._html = root._key = ''; return; }
   const prefersDark = !!(darkMQ && darkMQ.matches);
   const themeNote = display.outdoor
     ? 'Sunlight contrast is on, so the app stays bright white until you turn it off.'
@@ -10992,7 +10992,7 @@ function renderTour() {
     announce(`${NEWS.title}. ${newsItems().length} updates. Press Got it to close.`);
     return;
   }
-  if (tourStep === null) { root.innerHTML = ''; return; }
+  if (tourStep === null) { root.replaceChildren(); return; }
   const steps = tourSteps();
   tourStep = Math.max(0, Math.min(tourStep, steps.length - 1));
   const s = steps[tourStep];
@@ -11147,7 +11147,7 @@ function renderEvents(force) {
   if (!root) return;
   const open = !!(evScreen && club);
   for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = open; } // the page behind is out of reach while the screen is open
-  if (!open) { if (root._html) { root.innerHTML = ''; root._html = ''; } return; }
+  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } return; }
   if (!force && evTyping()) { evPending = true; return; }
   evPending = false;
   const html = evHTML();
@@ -11931,7 +11931,7 @@ function renderLeagues(force) {
   if (!root) return;
   const open = !!(lgScreen && club);
   const ev = $('#events'); if (ev) ev.inert = open; // the events screen behind is out of reach while this one is open
-  if (!open) { if (root._html) { root.innerHTML = ''; root._html = ''; } for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el && !evScreen) el.inert = false; } return; }
+  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el && !evScreen) el.inert = false; } return; }
   for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = true; }
   if (!force && lgTyping()) return;
   const html = lgHTML();
@@ -12164,7 +12164,7 @@ function lgLadderHTML(s, L) {
       <div class="ev-actions">${mineD && o.state === 'open' ? btn(o, 'accept', 'Accept') : ''}${mineD ? btn(o, 'decline', 'Decline') : ''}${mineC ? btn(o, 'withdraw', 'Withdraw') : ''}</div></li>`; }).join('')}</ul></section>` : '';
   const waiting = clubOps().filter(o => o.type === 'league-result' && o.leagueId === L.id);
   const pending = waiting.length ? `<section class="ev-sec" aria-labelledby="lg-wait"><h3 id="lg-wait">Waiting to send</h3><ul class="note">${waiting.map(o => `<li>${esc(lgName(o.challenger))} challenged ${esc(lgName(o.defender))}: ${o.score[0]}–${o.score[1]}</li>`).join('')}</ul></section>` : '';
-  const past = L.seasons.length ? `<section class="ev-sec"><h3>Past seasons</h3>${L.seasons.slice().reverse().map(p => `<details class="ev-more"><summary>${esc(p.label)}</summary><ol class="note">${p.order.map(o => `<li>${esc(lgName(o))}</li>`).join('')}</ol></details>`).join('')}</section>` : '';
+  const past = L.seasons.length ? `<section class="ev-sec"><h3>Past seasons</h3>${L.seasons.toReversed().map(p => `<details class="ev-more"><summary>${esc(p.label)}</summary><ol class="note">${p.order.map(o => `<li>${esc(lgName(o))}</li>`).join('')}</ol></details>`).join('')}</section>` : '';
   return `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}
     <p class="note">${esc(L.season)} · ${L.mode === 'doubles' ? 'Doubles' : 'Singles'}, ${L.scoring === 'rally' ? 'rally scoring' : 'side-out'} to ${L.target} · challenge up to ${L.jump} above${L.decayDays ? ` · idle ${L.decayDays} days = one place down` : ''}</p>
     <section class="ev-sec" aria-labelledby="lg-lad"><h3 id="lg-lad">Ladder</h3>${rows}</section>${openCh}${form}${pending}${recent}${past}${lgOrgHTML(s, L)}`;
@@ -12900,7 +12900,7 @@ function dssoSetPlayer(name, snap) { const c = dsso.cfg; if (c && c.players) { i
 function renderDsso() {
   const root = $('#sheet6'); if (!root) return;
   const u = dssoUI, c = dssoCfg();
-  if (!u || !c) { root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!u || !c) { root.replaceChildren(); root._html = root._key = ''; return; }
   let inner;
   if (u.view === 'connect') {
     inner = `<div class="sheet-head"><h2 id="dsso-h">Connect ${esc(u.name)} to DUPR</h2><button type="button" class="x" data-dsso="close" aria-label="Close">✕</button></div>

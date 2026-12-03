@@ -18,7 +18,7 @@ export function seedOrder(size) {
 }
 
 const pow2 = n => { let s = 2; while (s < n) s *= 2; return s; };
-const clone = b => JSON.parse(JSON.stringify(b));
+const clone = b => structuredClone(b);
 const find = (b, id) => b.matches.find(m => m.id === id);
 const blank = (id, stage, round, pos) => ({ id, stage, round, pos, slots: [null, null], status: 'pending', winner: null, score: null, court: null, winnerTo: null, loserTo: null });
 

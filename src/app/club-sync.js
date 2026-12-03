@@ -90,12 +90,10 @@ async function api(path, opts = {}) {
   let res;
   // A request that hangs (weak signal at the courts) gives up after 15 seconds and counts as offline, so syncing retries
   // instead of waiting on it forever.
-  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined;
   try {
-    res = await fetch('/api/' + path, Object.assign({ headers: { 'Content-Type': 'application/json' }, cache: 'no-store' }, ctrl ? { signal: ctrl.signal } : {}, opts));
+    res = await fetch('/api/' + path, Object.assign({ headers: { 'Content-Type': 'application/json' }, cache: 'no-store' }, signal ? { signal } : {}, opts));
   } catch { throw Object.assign(new Error("Can't reach the server. Check your connection."), { offline: true }); }
-  finally { if (timer) clearTimeout(timer); }
   if (res.status === 304 && known) {
     const same = JSON.parse(known.text);
     Object.defineProperty(same, 'notModified', { value: true });

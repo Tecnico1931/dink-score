@@ -477,7 +477,7 @@ function closeShare() {
 }
 function renderShare() {
   const root = $('#sheet5');
-  if (!shareSheet) { root.innerHTML = ''; lockBody(!!(logForm || (live && live.open))); return; }
+  if (!shareSheet) { root.replaceChildren(); lockBody(!!(logForm || (live && live.open))); return; }
   lockBody(true);
   const share = canShareFiles();
   root.innerHTML = `<div class="sheet-bg share"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-h"><span class="grip"></span>

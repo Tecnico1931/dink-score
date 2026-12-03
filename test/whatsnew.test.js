@@ -37,6 +37,7 @@ function loadTutorial(over = {}) {
   const src = read('src/app/tutorial.js');
   const root = {
     innerHTML: '',
+    replaceChildren() { this.innerHTML = ''; },
     querySelector(sel) {
       if (sel === '.news') return this.innerHTML.includes('class="tour news"') ? {} : null;
       return null;

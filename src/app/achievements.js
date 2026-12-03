@@ -81,7 +81,7 @@ function achievementsHTML(name) {
 function trophiesHTML(name) {
   const p = progressOf(name);
   if (!p || !p.trophies.length) return '';
-  return `<div class="field" style="margin:0"><span class="lab">Trophies</span><div class="trophies">${p.trophies.slice().reverse().map(t => `<div class="trophy-chip p${t.place}"><span>${MEDAL[t.place - 1]}</span><div><b>${esc(t.name)}</b><small>${t.mode === 'singles' ? 'Singles' : 'Doubles'} ${PLACE[t.place - 1].toLowerCase()}, ${Number(t.rating).toFixed(2)}</small></div></div>`).join('')}</div></div>`;
+  return `<div class="field" style="margin:0"><span class="lab">Trophies</span><div class="trophies">${p.trophies.toReversed().map(t => `<div class="trophy-chip p${t.place}"><span>${MEDAL[t.place - 1]}</span><div><b>${esc(t.name)}</b><small>${t.mode === 'singles' ? 'Singles' : 'Doubles'} ${PLACE[t.place - 1].toLowerCase()}, ${Number(t.rating).toFixed(2)}</small></div></div>`).join('')}</div></div>`;
 }
 function rivalriesHTML(name, mode) {
   const k = name.trim().toLowerCase();

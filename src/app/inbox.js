@@ -176,7 +176,7 @@ function inboxItemHTML(x, fresh) {
 function renderInbox() {
   const root = $('#sheet11');
   if (!root) return;
-  if (!inboxOpen || !club) { if (inboxHeld) { inboxHeld = false; inboxBehind(false); } root.innerHTML = ''; root._html = root._key = ''; return; }
+  if (!inboxOpen || !club) { if (inboxHeld) { inboxHeld = false; inboxBehind(false); } root.replaceChildren(); root._html = root._key = ''; return; }
   const news = inboxMem.log;
   const body = `<div class="sheet-head"><h2 id="inbox-h" tabindex="-1">Inbox</h2><button type="button" class="x" data-act="inbox-close" aria-label="Close">✕</button></div>
     ${inboxNeeds.length ? `<h3 class="inbox-sec">Needs you</h3><ul class="inbox-list">${inboxNeeds.map(x => inboxItemHTML(x, false)).join('')}</ul>` : ''}
