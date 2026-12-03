@@ -1,3 +1,6 @@
+// The scroller (body) keeps a stable gutter, so the fixed tab bar is inset by its width to share the column's center.
+function syncGutter() { document.documentElement.style.setProperty('--sbw', (document.body.offsetWidth - document.body.clientWidth) + 'px'); }
+syncGutter(); window.addEventListener('resize', syncGutter);
 if (live && live.state.winner === null && live.open) keepAwake(true);
 applyDisplay();
 render();

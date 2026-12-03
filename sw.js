@@ -1,7 +1,15 @@
 // Offline support: the app shell is cached on install; fonts are same-origin and cached the first time they load.
 // Bump VERSION whenever index.html changes so phones pick up the new copy.
-const VERSION = 'dink-score-v225';
-const SHELL = ['./', 'index.html', 'analytics.js', 'dupr-export.js', 'sheet-import.js', 'ics.js', 'scan.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/pickleball.svg'];
+const VERSION = 'dink-score-v226';
+const SHELL = [
+  './', 'index.html', 'app.css', 'app.js',
+  'chunks/analytics.js', 'chunks/club-links.js', 'chunks/dupr-link.js', 'chunks/events.js',
+  'chunks/rating-explain.js', 'chunks/replay.js', 'chunks/rewards.js', 'chunks/rights-transfer.js',
+  'chunks/season-end.js', 'chunks/share-image.js', 'chunks/watch-link.js', 'chunks/year-recap.js',
+  'analytics.js', 'dupr-export.js', 'sheet-import.js', 'ics.js', 'scan.js',
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/apple-touch-icon.png', 'icons/pickleball.svg'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

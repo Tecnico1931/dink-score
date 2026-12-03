@@ -1,8 +1,6 @@
 /* ---------- Apple Watch: link a watch, the linked watches, send this game (api/_watch.js through api/live.js; the scanner is scan.js, loaded on demand) ---------- */
 // pb.watch holds {linkId: revokeKey} for the watches this phone linked. Their ids go out with every game this phone publishes (publishLive), so a
 // new game is on those watches without a tap, and the key lets this phone unlink what it linked. Nothing else about a watch is kept here.
-let watchKeys = (() => { const o = {}; for (const [k, v] of Object.entries(store.get('pb.watch', {}))) if (/^[0-9a-f]{16}$/.test(k) && typeof v === 'string') o[k] = v; return o; })();
-const watchIds = () => Object.keys(watchKeys).slice(-20);
 function rememberWatch(id, key) { watchKeys[id] = key; for (const old of Object.keys(watchKeys).slice(0, -20)) delete watchKeys[old]; store.set('pb.watch', watchKeys); }
 function forgetWatch(id) { delete watchKeys[id]; store.set('pb.watch', watchKeys); }
 const watchCall = body => api('live', { method: 'POST', body: JSON.stringify(Object.assign({ code: liveCode() || club.code }, body)) }); // a game with no club is held in its quick game room
