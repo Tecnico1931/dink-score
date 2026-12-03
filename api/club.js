@@ -34,6 +34,7 @@ import { NIGHT_ACTIONS, nightsGet, nightAction, upcomingNights } from './_gameni
 import { tagOf, sameTag, notModified, replyTagged, clubDigest, BUCKET_MS } from './_sync.js';
 import { cleanPayLink, cleanNote } from './_clubinfo.js';
 import { db, handler, send, readBody, fail, newCode, cleanCode, requireClub, publicClub, codeTaken, requireOrganizer, pinFrom, ownerFrom, cleanPin, hashPin, requirePin, deviceKey, throttleClubCreate, resetAllowance, MAX_LIVE_GAMES, MAX_PHOTOS, newOwnerToken, hashToken, tokenMatches, cleanName } from './_db.js';
+import { sessionAccount, sessionOrganizer, linkAccountClub } from './_session.js';
 import { randomInt } from 'node:crypto';
 import { duprFrom } from './_dupr.js';
 import { audit, organizerActor } from './_audit.js';
@@ -107,7 +108,7 @@ export default handler(async (req, res) => {
       await requireOrganizer(club, body.pin, req, body.ownerToken);
       if (typeof body.required !== 'boolean') throw fail(400, 'Say whether confirmation is required.');
       await sql`UPDATE clubs SET require_confirmation = ${body.required} WHERE code = ${club.code}`;
-      if (!!club.require_confirmation !== body.required) await audit(sql, club.code, '', 'setting', await organizerActor(club, body.ownerToken), { requireConfirmation: !!club.require_confirmation }, { requireConfirmation: body.required });
+      if (!!club.require_confirmation !== body.required) await audit(sql, club.code, '', 'setting', await organizerActor(club, body.ownerToken, req), { requireConfirmation: !!club.require_confirmation }, { requireConfirmation: body.required });
       return send(res, 200, { ok: true, requireConfirmation: body.required });
     }
     if (body.action === 'set-rewards') { // organizer only; off for every club until switched on, and for a quick game room
@@ -115,7 +116,7 @@ export default handler(async (req, res) => {
       await requireOrganizer(club, body.pin, req, body.ownerToken);
       if (typeof body.on !== 'boolean') throw fail(400, 'Say whether rewards are on.');
       await sql`UPDATE clubs SET rewards = ${body.on} WHERE code = ${club.code} AND NOT quick`;
-      if (!!club.rewards !== body.on) await audit(sql, club.code, '', 'setting', await organizerActor(club, body.ownerToken), { rewards: !!club.rewards }, { rewards: body.on });
+      if (!!club.rewards !== body.on) await audit(sql, club.code, '', 'setting', await organizerActor(club, body.ownerToken, req), { rewards: !!club.rewards }, { rewards: body.on });
       return send(res, 200, { ok: true, rewards: body.on });
     }
     if (body.action === 'set-mystery-box') { // organizer only; off by default, and for a quick game room
@@ -123,7 +124,7 @@ export default handler(async (req, res) => {
       await requireOrganizer(club, body.pin, req, body.ownerToken);
       if (typeof body.on !== 'boolean') throw fail(400, 'Say whether the mystery box is on.');
       await sql`UPDATE clubs SET mystery_box = ${body.on} WHERE code = ${club.code} AND NOT quick`;
-      if (!!club.mystery_box !== body.on) await audit(sql, club.code, '', 'setting', await organizerActor(club, body.ownerToken), { mysteryBox: !!club.mystery_box }, { mysteryBox: body.on });
+      if (!!club.mystery_box !== body.on) await audit(sql, club.code, '', 'setting', await organizerActor(club, body.ownerToken, req), { mysteryBox: !!club.mystery_box }, { mysteryBox: body.on });
       return send(res, 200, { ok: true, mysteryBox: body.on });
     }
     if (body.action === 'set-pay-link' || body.action === 'set-note') {
@@ -210,7 +211,7 @@ export default handler(async (req, res) => {
       const code = club.code; // permanent key
       if (body.action === 'verify-pin') {
         if (!club.pin_hash) throw fail(400, "This club doesn't have an organizer PIN yet.");
-        const who = await requirePin(club, body.pin, req);
+        const who = await requirePin(club, body.pin, req, undefined, { session: false });
         // A current app asks for its own key (`device: true`): organizerKey is that phone's private key, which can be removed on its own
         // (see _devices.js). Older apps, and a club at its limit of phones, get deviceKey, the club-wide key, as before. Either keeps this
         // phone working when others guess wrong (see requirePin). shortPin: this PIN predates the 6-digit minimum, so the app asks the
@@ -249,7 +250,8 @@ export default handler(async (req, res) => {
       // Older clubs made before creator tokens existed can be claimed once by any member, who then becomes the creator.
       let ownerToken = null;
       if (club.owner_hash) {
-        if (!tokenMatches(club.owner_hash, body.ownerToken)) throw fail(403, 'Only the phone that created this club can set its first organizer PIN.');
+        const sess = await sessionOrganizer(sql, club, req);
+        if (!tokenMatches(club.owner_hash, body.ownerToken) && !(sess && sess.by === 'owner')) throw fail(403, 'Only the phone that created this club can set its first organizer PIN.');
       } else {
         ownerToken = newOwnerToken();
       }
@@ -280,11 +282,19 @@ export default handler(async (req, res) => {
     await throttleClubCreate(req);
     const pinHash = hashPin(pinPlain);
     const ownerToken = newOwnerToken();
+    const ownerHash = hashToken(ownerToken);
     for (let i = 0; i < 5; i++) {
       const code = newCode();
       if (await codeTaken(sql, code)) continue;
-      const rows = await sql`INSERT INTO clubs (code, name, pin_hash, owner_hash) VALUES (${code}, ${name}, ${pinHash}, ${hashToken(ownerToken)}) ON CONFLICT DO NOTHING RETURNING code, name, pin_hash, owner_hash, public_code`;
-      if (rows.length) return send(res, 201, { club: publicClub(rows[0]), ownerToken, ...(organizerCode ? { organizerCode } : {}) });
+      const rows = await sql`INSERT INTO clubs (code, name, pin_hash, owner_hash) VALUES (${code}, ${name}, ${pinHash}, ${ownerHash}) ON CONFLICT DO NOTHING RETURNING code, name, pin_hash, owner_hash, public_code`;
+      if (rows.length) {
+        const acct = await sessionAccount(sql, req);
+        if (acct) {
+          await linkAccountClub(sql, acct.id, rows[0].code, { role: 'owner' });
+          await sql`INSERT INTO account_identities (account_id, club, kind, name_key, proof) VALUES (${acct.id}, ${rows[0].code}, 'organizer', '', ${ownerHash}) ON CONFLICT DO NOTHING`;
+        }
+        return send(res, 201, { club: publicClub(rows[0]), ownerToken, ...(organizerCode ? { organizerCode } : {}) });
+      }
     }
     throw fail(500, 'Could not create a club code.');
   }

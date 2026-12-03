@@ -37,6 +37,7 @@
 // A claim for a new name that looks like a saved one ("Jose" / "José") answers 409 with a `similar` list of those names
 // until the caller repeats it with confirmNew: true. Rename does the same for its new name.
 import { db, handler, send, readBody, fail, cleanCode, requireClub, cleanName, nameKey, similarNames, requireOrganizer, newOwnerToken, hashToken, tokenMatches, clientIp, MAX_PHOTOS } from './_db.js';
+import { sessionAccount, sessionOrganizer, sessionPlayer, linkAccountClub, unlinkAccountPlayer } from './_session.js';
 import { cleanDupr, duprFrom } from './_dupr.js';
 import { newAnonLabel, renameDeep, likeFor } from './_privacy.js';
 import { renamePlayer, renameWrites } from './_rename.js';
@@ -60,11 +61,15 @@ const didYouMean = (name, similar) => Object.assign(fail(409, `Did you mean ${si
 
 const MAX_CLAIMS_PER_DAY = 3; // names one network can link to phones per club per day without an organizer
 
-async function requirePlayer(sql, code, name, token) {
+async function requirePlayer(sql, code, name, token, req) {
   const k = nameKey(name);
-  const [row] = await sql`SELECT name, name_key, claim_hash FROM roster WHERE club = ${code} AND name_key = ${k}`;
-  if (!row || !row.claim_hash || !tokenMatches(row.claim_hash, token)) throw fail(403, 'This phone isn\'t linked to that player. Pick your name in the club first.');
-  return row;
+  const [row] = await sql`SELECT name, name_key, claim_hash, blocked_at FROM roster WHERE club = ${code} AND name_key = ${k}`;
+  if (row && row.claim_hash && !row.blocked_at && tokenMatches(row.claim_hash, token)) return row;
+  if (req) {
+    const sess = await sessionPlayer(sql, code, name, req);
+    if (sess) return sess;
+  }
+  throw fail(403, 'This phone isn\'t linked to that player. Pick your name in the club first.');
 }
 // Avatars: only these shapes are stored, so nothing else can reach other people's screens.
 export const AVATAR_ICONS = ['paddle', 'ball', 'paddles', 'net', 'court', 'trophy', 'pickle', 'lightning', 'flame', 'target'];
@@ -101,8 +106,12 @@ async function applyRename(sql, code, from, into, toName) {
     sql`DELETE FROM name_changes WHERE club = ${code} AND old_key = ${plan.toKey} AND old_key <> ${from.name_key}`];
   if (!merge) {
     extra.push(sql`UPDATE roster SET name_key = ${plan.toKey}, name = ${toName} WHERE club = ${code} AND name_key = ${from.name_key}`);
-    if (plan.toKey !== from.name_key) extra.push(sql`UPDATE account_identities SET name_key = ${plan.toKey} WHERE club = ${code} AND kind = 'player' AND name_key = ${from.name_key}
-      AND NOT EXISTS (SELECT 1 FROM account_identities x WHERE x.club = ${code} AND x.kind = 'player' AND x.name_key = ${plan.toKey})`);
+    if (plan.toKey !== from.name_key) {
+      extra.push(sql`UPDATE account_identities SET name_key = ${plan.toKey} WHERE club = ${code} AND kind = 'player' AND name_key = ${from.name_key}
+        AND NOT EXISTS (SELECT 1 FROM account_identities x WHERE x.club = ${code} AND x.kind = 'player' AND x.name_key = ${plan.toKey})`);
+      extra.push(sql`UPDATE account_clubs SET player_name_key = ${plan.toKey}, updated_at = now() WHERE club = ${code} AND player_name_key = ${from.name_key}
+        AND NOT EXISTS (SELECT 1 FROM account_clubs x WHERE x.club = ${code} AND x.player_name_key = ${plan.toKey})`);
+    }
   } else {
     // The kept player takes whatever the other one had that it lacks: the phone link, picture and DUPR details.
     const rewardsPublic = into.claim_hash ? !!into.rewards_public : from.claim_hash ? !!from.rewards_public : !!into.rewards_public;
@@ -118,6 +127,10 @@ async function applyRename(sql, code, from, into, toName) {
     if (from.claim_hash && !into.claim_hash) {
       extra.push(sql`INSERT INTO account_identities (account_id, club, kind, name_key, proof) SELECT account_id, club, kind, ${into.name_key}, proof FROM account_identities WHERE club = ${code} AND kind = 'player' AND name_key = ${from.name_key}
         ON CONFLICT (club, kind, name_key) DO UPDATE SET account_id = EXCLUDED.account_id, proof = EXCLUDED.proof`);
+      extra.push(sql`UPDATE account_clubs SET player_name_key = ${into.name_key}, updated_at = now() WHERE club = ${code} AND player_name_key = ${from.name_key}
+        AND NOT EXISTS (SELECT 1 FROM account_clubs x WHERE x.club = ${code} AND x.player_name_key = ${into.name_key})`);
+    } else {
+      extra.push(sql`UPDATE account_clubs SET player_name_key = NULL, role = CASE WHEN role = 'owner' THEN 'owner' ELSE 'member' END, updated_at = now() WHERE club = ${code} AND player_name_key = ${from.name_key}`);
     }
     extra.push(sql`DELETE FROM account_identities WHERE club = ${code} AND kind = 'player' AND name_key = ${from.name_key}`);
   }
@@ -155,21 +168,31 @@ export default handler(async (req, res) => {
     const [{ recent }] = await sql`SELECT count(*)::int AS recent FROM lookup_fails WHERE ip = ${claimKey} AND at > now() - interval '1 day'`;
     const reason = recent >= MAX_CLAIMS_PER_DAY ? `This network has already linked ${MAX_CLAIMS_PER_DAY} names today, so an organizer needs to confirm this one.` : null;
     if (reason) {
-      if (!body.pin && !body.ownerToken) throw fail(403, reason + ' Ask them to enter the organizer PIN on this phone.');
-      await requireOrganizer(club, body.pin, req, body.ownerToken);
+      const sessOrg = await sessionOrganizer(sql, club, req);
+      if (!sessOrg) {
+        if (!body.pin && !body.ownerToken) throw fail(403, reason + ' Ask them to enter the organizer PIN on this phone.');
+        await requireOrganizer(club, body.pin, req, body.ownerToken);
+      }
     }
     const token = newOwnerToken();
+    const claimHash = hashToken(token);
     await sql`INSERT INTO roster (club, name_key, name) VALUES (${code}, ${k}, ${name}) ON CONFLICT DO NOTHING`;
     // Atomic: only one phone can claim a name, even if two try at once.
-    const rows = await sql`UPDATE roster SET claim_hash = ${hashToken(token)}, role = NULL WHERE club = ${code} AND name_key = ${k} AND claim_hash IS NULL AND blocked_at IS NULL RETURNING name`;
+    const rows = await sql`UPDATE roster SET claim_hash = ${claimHash}, role = NULL WHERE club = ${code} AND name_key = ${k} AND claim_hash IS NULL AND blocked_at IS NULL RETURNING name`;
     if (!rows.length) throw fail(409, `${name} was just claimed by another phone.`);
     await sql`INSERT INTO lookup_fails (ip) VALUES (${claimKey})`;
+    const acct = await sessionAccount(sql, req);
+    if (acct) {
+      await linkAccountClub(sql, acct.id, code, { role: 'member', playerNameKey: k, replacePlayer: true });
+      await sql`INSERT INTO account_identities (account_id, club, kind, name_key, proof) VALUES (${acct.id}, ${code}, 'player', ${k}, ${claimHash})
+        ON CONFLICT (club, kind, name_key) DO UPDATE SET account_id = EXCLUDED.account_id, proof = EXCLUDED.proof, created_at = now()`;
+    }
     return send(res, 200, { ok: true, name: rows[0].name, playerToken: token });
   }
 
   if (body.action === 'avatar') {
     // A player sets their own picture: an emoji, one of the app's pickleball icons, a small photo, or back to initials.
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     const avatar = cleanAvatar(body.avatar);
     if (avatar && avatar.type === 'photo') {
       // A club keeps at most MAX_PHOTOS photos; replacing your own photo is always fine.
@@ -188,7 +211,7 @@ export default handler(async (req, res) => {
 
   if (body.action === 'rewards-get' || body.action === 'rewards-sync') {
     // Off means no reward calls at all for that club. The balance is the server's ledger; a phone can only ask for it, never set it.
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     if (!club.rewards) throw fail(403, 'Rewards are off for this club.');
     const [rw, { worn, pet }, share] = await Promise.all([
       rewardsFor(sql, code, player.name, { tz: body.tz, sync: body.action === 'rewards-sync', club }),
@@ -201,7 +224,7 @@ export default handler(async (req, res) => {
   }
 
   if (body.action === 'rewards-activity') {
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     if (!club.rewards) throw fail(403, 'Rewards are off for this club.');
     return send(res, 200, activityFrom(await loadLedger(sql, code, player.name_key)));
   }
@@ -212,14 +235,14 @@ export default handler(async (req, res) => {
   }
 
   if (body.action === 'rewards-box-open') {
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     if (!club.rewards || !club.mystery_box) throw fail(403, 'Mystery box is off for this club.');
     try { return send(res, 200, await openBox(sql, code, player.name_key, body.openId)); }
     catch (e) { throw e.status ? fail(e.status, e.message) : e; }
   }
 
   if (body.action === 'rewards-spin') {
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     if (!club.rewards || !club.mystery_box) throw fail(403, 'Mystery box and daily spin are off for this club.');
     const { result, ...spin } = await doSpin(sql, code, player.name_key);
     // The same answer shape as the catalogue (the phone swaps it in whole), plus this spin's win.
@@ -228,7 +251,7 @@ export default handler(async (req, res) => {
 
   if (body.action === 'rewards-catalog' || body.action === 'rewards-buy' || body.action === 'rewards-wear' || body.action === 'rewards-share') {
     // Fixed prices live in _economyshop.js only; the phone names an item and the server charges the catalogue price. Same gate as the balance.
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     if (!club.rewards) throw fail(403, 'Rewards are off for this club.');
     try {
       const out = body.action === 'rewards-catalog' ? await shopView(sql, code, player.name_key)
@@ -241,7 +264,7 @@ export default handler(async (req, res) => {
   }
 
   if (body.action === 'rewards-pass' || body.action === 'rewards-pass-claim' || body.action === 'rewards-restart') {
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     if (!club.rewards) throw fail(403, 'Rewards are off for this club.');
     try {
       if (body.action === 'rewards-pass') return send(res, 200, await passView(sql, code, player.name_key));
@@ -252,7 +275,7 @@ export default handler(async (req, res) => {
 
   if (body.action === 'paddles-get' || body.action === 'paddles-set') {
     // Your paddles are yours alone: only the phone linked to this name reads or writes them, an organizer cannot.
-    const player = await requirePlayer(sql, code, body.name, body.playerToken);
+    const player = await requirePlayer(sql, code, body.name, body.playerToken, req);
     const [{ paddles: mine }] = await sql`SELECT paddles FROM roster WHERE club = ${code} AND name_key = ${player.name_key}`;
     if (body.action === 'paddles-get') return send(res, 200, { paddles: mine || { list: [], used: {} } });
     let doc;
@@ -272,7 +295,7 @@ export default handler(async (req, res) => {
     const k = nameKey(body.name);
     const [row] = await sql`SELECT claim_hash FROM roster WHERE club = ${code} AND name_key = ${k}`;
     if (!row) throw fail(404, 'No saved player has that name.');
-    const own = !!row.claim_hash && tokenMatches(row.claim_hash, body.playerToken);
+    const own = (!!row.claim_hash && tokenMatches(row.claim_hash, body.playerToken)) || !!(await sessionPlayer(sql, code, body.name, req));
     if (!own) await requireOrganizer(club, body.pin, req, body.ownerToken);
     let rating;
     try { rating = cleanDupr(body.rating); } catch (e) { throw fail(400, e.message); }
@@ -287,7 +310,7 @@ export default handler(async (req, res) => {
     if (!k) throw fail(400, 'Enter the name.');
     const [found] = await sql`SELECT to_jsonb(r) AS j FROM roster r WHERE club = ${code} AND name_key = ${k}`;
     const row = found && found.j;
-    const own = !!(row && row.claim_hash && tokenMatches(row.claim_hash, body.playerToken));
+    const own = !!(row && row.claim_hash && tokenMatches(row.claim_hash, body.playerToken)) || !!(await sessionPlayer(sql, code, body.name, req));
     if (body.action === 'export' && !own) throw fail(403, 'This phone isn\'t linked to that player. Pick your name in the club first.');
     if (!own) await requireOrganizer(club, body.pin, req, body.ownerToken);
     const like = likeFor(k);
@@ -379,6 +402,8 @@ export default handler(async (req, res) => {
     ops.push(sql`DELETE FROM approval_requests WHERE club = ${code} AND name_key = ${k}`);
     if (!row && !touched) throw fail(404, 'No player has that name in this club.');
     ops.push(sql`DELETE FROM account_identities WHERE club = ${code} AND kind = 'player' AND name_key = ${k}`);
+    ops.push(sql`DELETE FROM account_clubs WHERE club = ${code} AND player_name_key = ${k} AND role <> 'owner'`);
+    ops.push(sql`UPDATE account_clubs SET player_name_key = NULL, updated_at = now() WHERE club = ${code} AND player_name_key = ${k}`);
     ops.push(sql`DELETE FROM roster WHERE club = ${code} AND name_key = ${k}`);
     await sql.transaction(ops);
     return send(res, 200, { ok: true, label, games: mine.length });
@@ -417,6 +442,7 @@ export default handler(async (req, res) => {
     const rows = await sql`UPDATE roster SET claim_hash = NULL, role = NULL, dupr_rating = NULL, dupr_set_at = NULL WHERE club = ${code} AND name_key = ${k} AND claim_hash IS NOT NULL RETURNING name`;
     if (!rows.length) throw fail(404, 'That name isn\'t linked to a phone.');
     await sql`DELETE FROM calendar_feeds WHERE club = ${code} AND scope = ${'p:' + k}`; // a released name's calendar link ends with the phone link
+    await unlinkAccountPlayer(sql, code, k);
     await audit(sql, code, actor, 'release', rows[0].name, was && was.role ? { hadRole: was.role } : null);
     return send(res, 200, { ok: true });
   }

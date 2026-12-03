@@ -195,10 +195,17 @@ export async function nightsGet(sql, club, { now = Date.now() } = {}) {
   return { nights: await loadFormattedNights(sql, club.code, rows), pushEnabled: !!vapidFromEnv() };
 }
 
-async function playerFrom(sql, club, name, token, tokenMatches) {
-  if (!name || !token) return null;
-  const [r] = await sql`SELECT name, claim_hash FROM roster WHERE club = ${club.code} AND name_key = ${nameKey(name)} AND blocked_at IS NULL`;
-  return r && r.claim_hash && tokenMatches(r.claim_hash, token) ? r.name : null;
+async function playerFrom(sql, club, name, token, tokenMatches, req) {
+  if (name && token) {
+    const [r] = await sql`SELECT name, claim_hash FROM roster WHERE club = ${club.code} AND name_key = ${nameKey(name)} AND blocked_at IS NULL`;
+    if (r && r.claim_hash && tokenMatches(r.claim_hash, token)) return r.name;
+  }
+  if (req) {
+    const { sessionPlayer } = await import('./_session.js');
+    const s = await sessionPlayer(sql, club.code, name || null, req);
+    if (s) return s.name;
+  }
+  return null;
 }
 
 async function canonName(sql, club, raw) {
@@ -265,7 +272,7 @@ export async function nightAction(sql, club, body, req, { now = Date.now() } = {
 
   if (action === 'night-rsvp') {
     const status = cleanRsvpStatus(body.status);
-    const me = await playerFrom(sql, club, body.playerName || body.name, body.playerToken, tokenMatches);
+    const me = await playerFrom(sql, club, body.playerName || body.name, body.playerToken, tokenMatches, req);
     let targetName;
     if (body.name && (!me || nameKey(body.name) !== nameKey(me))) {
       await requireOrganizer(club, body.pin, req, body.ownerToken);

@@ -11,6 +11,7 @@
 // DUPR data never goes into /api/club or the events API, so it stays out of anything public. Event matches reach DUPR only
 // from here and never write to `games`, so the app's ratings can't double count.
 import { db, handler, send, readBody, fail, cleanCode, requireClub, requireOrganizer, tokenMatches, cleanName, nameKey, clientIp } from './_db.js';
+import { sessionPlayer } from './_session.js';
 import { config, publicConfig, DuprError, userInfo, entitlements, userRatings, createBatch, updateMatch, deleteMatch } from './_duprapi.js';
 import { ensureDuprSchema, linkMap, getPause, setPause } from './_dupr_store.js';
 import { waitText } from './_limits.js';
@@ -36,7 +37,7 @@ async function requireOwnerOrOrganizer(sql, club, code, body, req) {
   if (!name) throw fail(400, 'Which player?');
   const [row] = await sql`SELECT name, name_key, claim_hash, dupr_id FROM roster WHERE club = ${code} AND name_key = ${nameKey(name)}`;
   if (!row) throw fail(404, 'That player is not saved in this club.');
-  if (!(row.claim_hash && tokenMatches(row.claim_hash, body.playerToken))) await requireOrganizer(club, body.pin, req, body.ownerToken);
+  if (!(row.claim_hash && tokenMatches(row.claim_hash, body.playerToken)) && !(await sessionPlayer(sql, code, name, req))) await requireOrganizer(club, body.pin, req, body.ownerToken);
   return row;
 }
 

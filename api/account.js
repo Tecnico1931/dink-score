@@ -24,12 +24,12 @@
 // the action answers 404 and `config.email` is false, so the page shows nothing. The RP ID and origin come from the request's Origin header, which must
 // be in WEBAUTHN_ORIGINS (comma-separated; RP ID = its hostname). Unset, one legacy pair: WEBAUTHN_RP_ID, WEBAUTHN_ORIGIN.
 // A passkey belongs to the RP ID it was created under (passkeys.rp_id; null = the legacy RP ID) and only works on that address.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { db, handler, send, readBody, fail, cleanCode, requireClub, clientIp, cleanName, nameKey, hashToken, newOwnerToken, tokenMatches } from './_db.js';
 import { b64u, newChallenge, creationOptions, requestOptions, verifyRegistration, verifyAssertion, resolveRp } from './_webauthn.js';
 import { mailEnabled, cleanEmail, sendLoginMail } from './_mail.js';
+import { SESSION_COOKIE as COOKIE, sha, cookieOf, sessionAccount, linkAccountClub } from './_session.js';
 
-const COOKIE = '__Host-dink_session'; // __Host-: Secure, Path=/, no Domain, so no sibling host can set or read it
 const SESSION_DAYS = 30;
 const MAX_IDENTITIES = 100, MAX_CLAIMS_PER_CALL = 30, MAX_PASSKEYS = 10, MAX_EMAILS = 5;
 
@@ -39,7 +39,6 @@ export function config(req) {
 }
 
 const legacyConfig = () => resolveRp({ ...process.env, WEBAUTHN_ORIGINS: '' }, process.env.WEBAUTHN_ORIGIN || 'https://' + (process.env.WEBAUTHN_RP_ID || 'dinkscore.vercel.app'));
-const sha = s => createHash('sha256').update(s).digest('hex');
 const cleanLabel = raw => cleanName(raw).slice(0, 40);
 
 // Per-address limits share the lookup_fails table with the club-code and PIN limits. Record first, then count, so
@@ -52,13 +51,6 @@ async function throttle(sql, req, kind, max, window, who = clientIp(req)) {
   return () => sql`DELETE FROM lookup_fails WHERE id = ${id}`;
 }
 
-function cookieOf(req) {
-  for (const part of String((req.headers || {}).cookie || '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === COOKIE) return part.slice(i + 1).trim();
-  }
-  return null;
-}
 const setCookie = (res, value, maxAge) => res.setHeader('Set-Cookie', `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`);
 
 async function startSession(sql, res, accountId) {
@@ -66,13 +58,6 @@ async function startSession(sql, res, accountId) {
   await sql`INSERT INTO sessions (id_hash, account_id, expires_at) VALUES (${sha(token)}, ${accountId}, now() + ${SESSION_DAYS + ' days'}::interval)`;
   if (Math.random() < 0.05) await sql`DELETE FROM sessions WHERE expires_at < now()`;
   setCookie(res, token, SESSION_DAYS * 86400);
-}
-
-async function sessionAccount(sql, req) {
-  const token = cookieOf(req);
-  if (!token || token.length > 100) return null;
-  const [row] = await sql`SELECT a.id, a.display_name, a.created_at FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.id_hash = ${sha(token)} AND s.expires_at > now()`;
-  return row || null;
 }
 
 // Cookie-authenticated changes must come from our own page: the Origin header has to be one of ours.
@@ -100,17 +85,29 @@ const identityRows = (sql, accountId) => sql`
   SELECT i.club, i.kind, i.name_key, i.proof, c.name AS club_name, coalesce(c.public_code, c.code) AS code, c.owner_hash, r.name AS player_name, r.claim_hash
   FROM account_identities i JOIN clubs c ON c.code = i.club LEFT JOIN roster r ON r.club = i.club AND r.name_key = i.name_key AND i.kind = 'player'
   WHERE i.account_id = ${accountId} ORDER BY c.name, i.kind, i.name_key`;
+const clubRows = (sql, accountId) => sql`
+  SELECT ac.club, ac.role, ac.player_name_key, ac.joined_at, c.name AS club_name, coalesce(c.public_code, c.code) AS code,
+         r.name AS player_name, r.claim_hash, r.role AS roster_role, r.blocked_at
+  FROM account_clubs ac JOIN clubs c ON c.code = ac.club
+  LEFT JOIN roster r ON r.club = ac.club AND r.name_key = ac.player_name_key
+  WHERE ac.account_id = ${accountId} ORDER BY c.name`;
 const fresh = row => row.proof === (row.kind === 'organizer' ? row.owner_hash : row.claim_hash);
 
 async function view(sql, account, cfg) {
-  const rows = await identityRows(sql, account.id);
+  const [rows, memberships] = await Promise.all([identityRows(sql, account.id), clubRows(sql, account.id)]);
   const [{ n, here }] = await sql`SELECT count(*)::int AS n, count(*) FILTER (WHERE coalesce(rp_id, ${cfg.legacyRpId}) = ${cfg.rpId})::int AS here FROM passkeys WHERE account_id = ${account.id}`;
   const emails = (await sql`SELECT email FROM account_emails WHERE account_id = ${account.id} ORDER BY created_at, email`).map(r => r.email);
   return {
     // `passkeysHere`: passkeys that work on the address this request came from (a passkey works only where it was made).
     account: { name: account.display_name, passkeys: n, passkeysHere: here, emails, host: cfg.rpId, createdAt: account.created_at },
     // `stale` = the organizer released the name or the club's creating phone changed since it was linked: it can't be restored.
-    identities: rows.map(r => ({ code: r.code, club: r.club_name, kind: r.kind, name: r.kind === 'player' ? r.player_name : null, stale: !fresh(r) }))
+    identities: rows.map(r => ({ code: r.code, club: r.club_name, kind: r.kind, name: r.kind === 'player' ? r.player_name : null, stale: !fresh(r) })),
+    // Durable club memberships for session-backed auth (role reflects live roster status for co-organizers).
+    clubs: memberships.map(r => {
+      const playerActive = !!(r.player_name_key && r.claim_hash && !r.blocked_at);
+      const role = r.role === 'owner' ? 'owner' : (playerActive && r.roster_role === 'organizer') ? 'organizer' : 'member';
+      return { code: r.code, club: r.club_name, role, name: playerActive ? r.player_name : null, joinedAt: r.joined_at };
+    })
   };
 }
 
@@ -121,7 +118,7 @@ export default handler(async (req, res) => {
     const cfg = resolveRp(process.env, 'https://' + String((req.headers || {}).host || '').toLowerCase()) || legacyConfig();
     const publicConfig = { rpId: cfg.rpId, origin: cfg.origin, email: mailEnabled() };
     const account = await sessionAccount(sql, req);
-    return send(res, 200, account ? { config: publicConfig, ...(await view(sql, account, cfg)) } : { config: publicConfig, account: null, identities: [] });
+    return send(res, 200, account ? { config: publicConfig, ...(await view(sql, account, cfg)) } : { config: publicConfig, account: null, identities: [], clubs: [] });
   }
   if (req.method !== 'POST') throw fail(405, 'Method not allowed.');
   const cfg = sameOrigin(req);
@@ -294,17 +291,19 @@ export default handler(async (req, res) => {
     return send(res, 200, await view(sql, account, cfg));
   }
   if (action === 'export') { // the account's own data; no keys, hashes or session ids
-    const [pks, ems, ids] = await Promise.all([
+    const [pks, ems, ids, memberships] = await Promise.all([
       sql`SELECT rp_id, created_at, last_used_at FROM passkeys WHERE account_id = ${account.id} ORDER BY created_at`,
       sql`SELECT email, created_at, last_used_at FROM account_emails WHERE account_id = ${account.id} ORDER BY created_at, email`,
-      identityRows(sql, account.id)
+      identityRows(sql, account.id),
+      clubRows(sql, account.id)
     ]);
     return send(res, 200, {
       format: 'dink-score-account-export', version: 1, exportedAt: new Date().toISOString(),
       account: { name: account.display_name, createdAt: account.created_at },
       emails: ems.map(r => ({ email: r.email, addedAt: r.created_at, lastUsedAt: r.last_used_at })),
       passkeys: pks.map(r => ({ address: r.rp_id || cfg.legacyRpId, addedAt: r.created_at, lastUsedAt: r.last_used_at })),
-      clubs: ids.map(r => ({ club: r.club_name, kind: r.kind, name: r.kind === 'player' ? r.player_name : null }))
+      clubs: ids.map(r => ({ club: r.club_name, kind: r.kind, name: r.kind === 'player' ? r.player_name : null })),
+      memberships: memberships.map(r => ({ club: r.club_name, role: r.role, name: r.player_name || null, joinedAt: r.joined_at }))
     });
   }
   if (action === 'delete-account') {
@@ -321,19 +320,26 @@ export default handler(async (req, res) => {
     for (const it of items) {
       let club;
       try { club = await requireClub(cleanCode(it && it.code), req); } catch (err) { if (err.status === 429) throw err; skipped.push({ code: String((it && it.code) || ''), reason: 'club not found' }); continue; }
-      const link = async (kind, nameKey, proof) => {
+      const link = async (kind, nameKeyVal, proof, clubMeta) => {
         // A link another account still holds (its proof still matches) is not taken over; a stale one is replaced.
-        const rows = await sql`INSERT INTO account_identities (account_id, club, kind, name_key, proof) VALUES (${account.id}, ${club.code}, ${kind}, ${nameKey}, ${proof})
+        const rows = await sql`INSERT INTO account_identities (account_id, club, kind, name_key, proof) VALUES (${account.id}, ${club.code}, ${kind}, ${nameKeyVal}, ${proof})
           ON CONFLICT (club, kind, name_key) DO UPDATE SET account_id = EXCLUDED.account_id, proof = EXCLUDED.proof, created_at = now()
           WHERE account_identities.account_id = EXCLUDED.account_id OR account_identities.proof <> EXCLUDED.proof RETURNING 1`;
-        (rows.length ? linked : skipped).push(rows.length ? { code: it.code, kind, name: nameKey } : { code: it.code, reason: 'already linked to another account' });
+        if (rows.length && clubMeta) await linkAccountClub(sql, account.id, club.code, clubMeta);
+        (rows.length ? linked : skipped).push(rows.length ? { code: it.code, kind, name: nameKeyVal } : { code: it.code, reason: 'already linked to another account' });
       };
       let any = false;
-      if (it.ownerToken && club.owner_hash && tokenMatches(club.owner_hash, it.ownerToken)) { any = true; await link('organizer', '', club.owner_hash); }
+      if (it.ownerToken && club.owner_hash && tokenMatches(club.owner_hash, it.ownerToken)) {
+        any = true;
+        await link('organizer', '', club.owner_hash, { role: 'owner' });
+      }
       if (it.playerName && it.playerToken) {
         const k = nameKey(it.playerName);
-        const [row] = await sql`SELECT claim_hash FROM roster WHERE club = ${club.code} AND name_key = ${k}`;
-        if (row && row.claim_hash && tokenMatches(row.claim_hash, it.playerToken)) { any = true; await link('player', k, row.claim_hash); }
+        const [row] = await sql`SELECT claim_hash, role, blocked_at FROM roster WHERE club = ${club.code} AND name_key = ${k}`;
+        if (row && row.claim_hash && !row.blocked_at && tokenMatches(row.claim_hash, it.playerToken)) {
+          any = true;
+          await link('player', k, row.claim_hash, { role: row.role === 'organizer' ? 'organizer' : 'member', playerNameKey: k, replacePlayer: true });
+        }
       }
       if (!any) skipped.push({ code: String(it.code), reason: 'this phone no longer holds that name' });
     }

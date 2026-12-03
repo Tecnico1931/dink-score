@@ -133,6 +133,7 @@ export async function approvalAction(sql, club, body, req) {
       sql`UPDATE roster SET claim_hash = ${row.token_hash}, role = NULL, dupr_rating = NULL, dupr_set_at = NULL WHERE club = ${code} AND name_key = ${row.name_key} AND blocked_at IS NULL`,
       sql`DELETE FROM push_subs WHERE club = ${code} AND name_key = ${row.name_key}`,
       sql`DELETE FROM account_identities WHERE club = ${code} AND kind = 'player' AND name_key = ${row.name_key}`,
+      sql`UPDATE account_clubs SET player_name_key = NULL, role = CASE WHEN role = 'owner' THEN 'owner' ELSE 'member' END, updated_at = now() WHERE club = ${code} AND player_name_key = ${row.name_key}`,
     ]);
   }
   await audit(sql, code, actor, decision === 'approve' ? 'approve-claim' : 'deny-claim', row.name, { request: id });

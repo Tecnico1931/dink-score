@@ -4,10 +4,10 @@ import { cleanGame, cleanName, fail, nameKey, reserveGames, releaseGames, stampS
 import { audit, organizerActor, senderActor, snapshot } from './_audit.js';
 
 // Puts a finished match into the club's games. Safe to repeat: the game id is the same every time, so it is stored once.
-export async function recordGame(sql, club, code, event, game, body, now, rallyLog) {
+export async function recordGame(sql, club, code, event, game, body, now, rallyLog, req) {
   const g = Object.assign(cleanGame(game), { event: { id: event.id, name: event.name } });
   g.receivedAt = now;
-  const sender = await stampSender(sql, club, code, body, [g]);
+  const sender = await stampSender(sql, club, code, body, [g], req);
   const windowStart = await reserveGames(code, 1);
   let inserted = 0;
   try {
@@ -46,11 +46,11 @@ export async function saveLiveGame(sql, code, live) {
 }
 
 // Same game id, new score (an organizer fixing a result). Keeps who sent it and when it arrived; does nothing if the game was deleted from the record.
-export async function correctGame(sql, club, code, game, body, note) {
+export async function correctGame(sql, club, code, game, body, note, req) {
   const g = cleanGame(game);
   const [old] = await sql`SELECT data FROM games WHERE club = ${code} AND id = ${g.id} AND deleted_at IS NULL`;
   await sql`UPDATE games SET data = data || ${JSON.stringify(g)}::jsonb, ended_at = ${g.endedAt}, rally_log = NULL WHERE club = ${code} AND id = ${g.id} AND deleted_at IS NULL`;
-  if (old) await audit(sql, code, g.id, 'edit', await organizerActor(club, body.ownerToken), snapshot(old.data), snapshot(Object.assign({}, old.data, g)), note);
+  if (old) await audit(sql, code, g.id, 'edit', await organizerActor(club, body.ownerToken, req), snapshot(old.data), snapshot(Object.assign({}, old.data, g)), note);
 }
 
 // Players typed into an event or league who are not on the club's roster yet join it (the roster holds at most 300).

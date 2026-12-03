@@ -86,6 +86,7 @@ await pg.query(`INSERT INTO reward_items (club, name_key, item, slot, worn) SELE
 await pg.query(`INSERT INTO reward_items (club, name_key, item, slot, worn, shiny) SELECT code, k, 'pet-frog', 'pet', true, true FROM clubs, (VALUES ('ana'), ('ben')) AS v(k)`); // bought court pet with weekly shiny toggle, private unless opted in
 await pg.query(`INSERT INTO accounts (id, display_name) VALUES ('acct1', 'x')`);
 await pg.query(`INSERT INTO account_identities (account_id, club, kind, name_key, proof) SELECT 'acct1', code, 'player', 'ana', 'p' FROM clubs`);
+await pg.query(`INSERT INTO account_clubs (account_id, club, role, player_name_key) SELECT 'acct1', code, 'member', 'ana' FROM clubs`);
 await pg.query(`INSERT INTO account_emails (email, account_id) VALUES ('ana@example.test', 'acct1')`); // email sign-in: belongs to the account, not to any club
 await pg.query(`INSERT INTO email_links (token_hash, email, account_id, expires_at) VALUES ('h1', 'ana@example.test', 'acct1', now() + interval '15 minutes')`);
 // A linked watch with a live game sent to it: club deletion must take both, and no export may carry its hashes.
@@ -163,6 +164,7 @@ await step('anonymise: own phone replaces the name everywhere; others\' games an
   assert.deepEqual((await pg.query(`SELECT name_key FROM reward_ledger`)).rows.map(r => r.name_key), ['ben', 'ben']); // their rewards ledger (including pass claims) goes, everyone else's stays
   assert.deepEqual((await pg.query(`SELECT name_key FROM reward_items ORDER BY item`)).rows.map(r => r.name_key), ['ben', 'ben']); // and so do their bought items and pets
   assert.equal((await pg.query(`SELECT 1 FROM account_identities`)).rows.length, 0);
+  assert.equal((await pg.query(`SELECT 1 FROM account_clubs`)).rows.length, 0);
   const shown = ok(await call(club, 'GET', { query: '?code=' + code }));
   assert.ok(!/\bAna\b/.test(text(shown)), 'the club view no longer shows the name');
   assert.ok(shown.games.some(g => g.teams.flat().includes(label)));
@@ -286,7 +288,7 @@ await step('delete club: once the window has passed everything is removed, and t
   await pg.query(`UPDATE clubs SET delete_at = now() - interval '1 minute' WHERE name = 'Rights check club'`);
   assert.equal((await W({ action: 'watch-state' }, { authorization: 'Bearer ' + watchToken })).status, 401, 'once the window has passed the watch is refused too');
   assert.equal((await call(club, 'GET', { query: '?code=' + code })).status, 404);
-  for (const t of ['clubs', 'games', 'game_reactions', 'roster', 'events', 'leagues', 'game_nights', 'game_night_rsvps', 'club_locations', 'live_games', 'account_identities', 'club_aliases', 'watch_links', 'watch_offers', 'club_seasons', 'organizer_devices', 'reward_ledger', 'reward_items', 'calendar_feeds']) {
+  for (const t of ['clubs', 'games', 'game_reactions', 'roster', 'events', 'leagues', 'game_nights', 'game_night_rsvps', 'club_locations', 'live_games', 'account_identities', 'account_clubs', 'club_aliases', 'watch_links', 'watch_offers', 'club_seasons', 'organizer_devices', 'reward_ledger', 'reward_items', 'calendar_feeds']) {
     const n = (await pg.query(`SELECT count(*)::int AS n FROM ${t} WHERE ${t === 'clubs' ? 'code' : 'club'} <> '${other.club.code}'`)).rows[0].n;
     assert.equal(n, 0, t + ' still has rows from the deleted club');
   }
