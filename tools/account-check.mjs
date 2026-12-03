@@ -123,9 +123,12 @@ await step('a replayed assertion (counter not advancing) and a reused challenge 
   assert.equal((await post({ action: 'login', challengeId: o2.challengeId, credential: auth.get(o2.options.challenge) })).status, 401);
 });
 
-await step('an unknown passkey, wrong origin header and a wrong-origin ceremony are refused', async () => {
+await step('an unknown passkey returns 404 for Signal API cleanup; wrong origin header and wrong-origin ceremony are refused', async () => {
   const stranger = makeAuthenticator({ rpId, origin: ORIGIN });
-  assert.equal((await signIn(stranger)).status, 401);
+  const miss = await signIn(stranger);
+  assert.equal(miss.status, 404);
+  assert.equal(miss.json.unknownCredential, true);
+  assert.equal(miss.json.rpId, rpId);
   assert.equal((await call(account, 'POST', { body: { action: 'logout' }, headers: { origin: 'https://evil.example' } })).status, 403);
   assert.equal((await call(account, 'POST', { body: { action: 'logout' } })).status, 403); // no Origin at all
   const evil = makeAuthenticator({ rpId, origin: 'https://evil.example' });
@@ -144,13 +147,32 @@ await step('a second account cannot take over a link the first still holds', asy
   assert.equal(r2.linked.length, 0);
 });
 
-await step('add a second passkey; delete account removes sessions and links but leaves the club', async () => {
-  const second = makeAuthenticator({ rpId, origin: ORIGIN });
+await step('add, list, rename, delete passkeys (protecting last way in); delete account removes sessions and links', async () => {
+  // Cannot delete the sole remaining passkey when there is no email address.
+  const before = ok(await call(account, 'GET'));
+  assert.equal(before.account.passkeyList.length, 1);
+  assert.ok(before.account.userId);
+  const firstId = before.account.passkeyList[0].id;
+  assert.equal((await post({ action: 'passkey-delete', id: firstId })).status, 400);
+  // Add a second passkey with an AAGUID provider hint, rename it, then delete the first.
+  const second = makeAuthenticator({ rpId, origin: ORIGIN, aaguid: 'fbfc3007-154e-4ecc-8c0b-6e020557d7bd', backedUp: true });
   const o = ok(await post({ action: 'passkey-options' }));
-  assert.equal(ok(await post({ action: 'passkey-add', challengeId: o.challengeId, credential: second.create(o.options.challenge) })).account.passkeys, 2);
+  const added = ok(await post({ action: 'passkey-add', challengeId: o.challengeId, credential: second.create(o.options.challenge) }));
+  assert.equal(added.account.passkeys, 2);
+  const pk2 = added.account.passkeyList.find(p => p.id === second.id);
+  assert.equal(pk2.provider, 'iCloud Keychain');
+  assert.equal(pk2.label, 'iCloud Keychain');
+  assert.equal(pk2.backedUp, true);
+  const renamed = ok(await post({ action: 'passkey-rename', id: second.id, label: 'Work iPhone' }));
+  assert.equal(renamed.account.passkeyList.find(p => p.id === second.id).label, 'Work iPhone');
+  assert.equal((await post({ action: 'passkey-rename', id: second.id, label: '   ' })).status, 400);
+  assert.equal((await post({ action: 'passkey-rename', id: 'no-such-id', label: 'X' })).status, 404);
+  const afterDel = ok(await post({ action: 'passkey-delete', id: firstId }));
+  assert.equal(afterDel.account.passkeys, 1);
+  assert.deepEqual(afterDel.account.passkeyList.map(p => p.id), [second.id]);
   ok(await post({ action: 'delete-account' }));
   cookie = '';
-  assert.equal((await signIn(second)).status, 401);
+  assert.equal((await signIn(second)).status, 404);
   assert.equal((await call(club, 'GET', { jar: false })).status !== 500, true);
 });
 
@@ -342,7 +364,7 @@ await step('two addresses: a passkey made on A signs in on A, is refused on B; a
     return postAt(origin, null, { action: 'login', challengeId: lo.challengeId, credential: auth.get(lo.options.challenge) });
   };
   assert.equal((await loginAt(A, authA)).status, 200);
-  assert.equal((await loginAt(B, authA)).status, 401); // wrong address for this passkey
+  assert.equal((await loginAt(B, authA)).status, 404); // wrong address for this passkey (unknown on B)
   // Session on A hands a one-time code to B; B trades it for a passkey made there.
   const c = ok(await postAt(A, jarA, { action: 'passkey-code' })).code;
   assert.equal((await postAt(B, null, { action: 'handoff-options', code: 'WRONGCODE1' })).status, 400);
@@ -355,7 +377,7 @@ await step('two addresses: a passkey made on A signs in on A, is refused on B; a
   assert.equal(added.json.account.passkeysHere, 1);
   assert.equal(added.json.account.host, hostB);
   assert.equal((await loginAt(B, authB)).status, 200);
-  assert.equal((await loginAt(A, authB)).status, 401);
+  assert.equal((await loginAt(A, authB)).status, 404);
   assert.equal((await loginAt(A, authA)).status, 200); // the old address keeps working
   // Account data is shared: the session made on B reads the same account.
   assert.equal(ok(await call(account, 'GET', { jar: false, headers: { host: hostB, cookie: jarOf(added) } })).account.name, 'Two Hosts');

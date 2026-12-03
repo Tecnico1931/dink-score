@@ -14,20 +14,22 @@ function cbor(v) {
   throw new Error('cbor: unsupported');
 }
 
-export function makeAuthenticator({ rpId, origin, uv = true, up = true } = {}) {
+export function makeAuthenticator({ rpId, origin, uv = true, up = true, aaguid = null, backedUp = false } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const credIdBytes = randomBytes(32), id = b64u(credIdBytes);
+  const aaguidBytes = aaguid ? Buffer.from(String(aaguid).replace(/-/g, ''), 'hex') : Buffer.alloc(16);
   let counter = 0;
-  const flags = (at) => (up ? 1 : 0) | (uv ? 4 : 0) | (at ? 64 : 0);
+  const flags = (at) => (up ? 1 : 0) | (uv ? 4 : 0) | (backedUp ? (8 | 16) : 0) | (at ? 64 : 0);
   const cose = () => cbor(new Map([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
   const cd = (type, challenge, o = origin) => Buffer.from(JSON.stringify({ type, challenge, origin: o, crossOrigin: false }));
   const cn = () => { const b = Buffer.alloc(4); b.writeUInt32BE(counter); return b; };
   return {
     id,
+    spki: b64u(publicKey.export({ type: 'spki', format: 'der' })),
     create(challenge, over = {}) {
       const len = Buffer.alloc(2); len.writeUInt16BE(credIdBytes.length);
-      const ad = Buffer.concat([sha256(over.rpId || rpId), Buffer.from([flags(true)]), cn(), Buffer.alloc(16), len, credIdBytes, cose()]);
+      const ad = Buffer.concat([sha256(over.rpId || rpId), Buffer.from([flags(true)]), cn(), aaguidBytes, len, credIdBytes, cose()]);
       const att = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', ad]]));
       return { id, rawId: id, type: 'public-key', response: { clientDataJSON: b64u(cd('webauthn.create', challenge, over.origin)), attestationObject: b64u(att), transports: ['internal'] } };
     },

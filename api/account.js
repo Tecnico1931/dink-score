@@ -9,6 +9,8 @@
 //   login {challengeId, credential}          -> starts a session
 //   logout                                   -> ends this session
 //   passkey-options / passkey-add            -> (signed in) add another passkey to the account (for this address)
+//   passkey-rename {id, label}               -> (signed in) set a friendly label on one of your passkeys
+//   passkey-delete {id}                      -> (signed in) remove a passkey (never the last way in)
 //   passkey-code                             -> (signed in) one-time code to add a passkey from another address
 //   handoff-options {code} / handoff-add     -> (other address, signed out) trade that code for a passkey made there, then sign in
 //   claim {items: [{code, ownerToken?, playerName?, playerToken?}]}
@@ -26,7 +28,7 @@
 // A passkey belongs to the RP ID it was created under (passkeys.rp_id; null = the legacy RP ID) and only works on that address.
 import { randomBytes } from 'node:crypto';
 import { db, handler, send, readBody, fail, cleanCode, requireClub, clientIp, cleanName, nameKey, hashToken, newOwnerToken, tokenMatches } from './_db.js';
-import { b64u, newChallenge, creationOptions, requestOptions, verifyRegistration, verifyAssertion, resolveRp } from './_webauthn.js';
+import { b64u, newChallenge, creationOptions, requestOptions, verifyRegistration, verifyAssertion, resolveRp, providerForAaguid } from './_webauthn.js';
 import { mailEnabled, cleanEmail, sendLoginMail } from './_mail.js';
 import { SESSION_COOKIE as COOKIE, sha, cookieOf, sessionAccount, linkAccountClub } from './_session.js';
 
@@ -94,12 +96,23 @@ const clubRows = (sql, accountId) => sql`
 const fresh = row => row.proof === (row.kind === 'organizer' ? row.owner_hash : row.claim_hash);
 
 async function view(sql, account, cfg) {
-  const [rows, memberships] = await Promise.all([identityRows(sql, account.id), clubRows(sql, account.id)]);
-  const [{ n, here }] = await sql`SELECT count(*)::int AS n, count(*) FILTER (WHERE coalesce(rp_id, ${cfg.legacyRpId}) = ${cfg.rpId})::int AS here FROM passkeys WHERE account_id = ${account.id}`;
-  const emails = (await sql`SELECT email FROM account_emails WHERE account_id = ${account.id} ORDER BY created_at, email`).map(r => r.email);
+  const [rows, memberships, pks, ems] = await Promise.all([
+    identityRows(sql, account.id),
+    clubRows(sql, account.id),
+    sql`SELECT id, label, aaguid, rp_id, backed_up, device_type, created_at, last_used_at FROM passkeys WHERE account_id = ${account.id} ORDER BY created_at`,
+    sql`SELECT email FROM account_emails WHERE account_id = ${account.id} ORDER BY created_at, email`
+  ]);
+  const emails = ems.map(r => r.email);
+  const passkeyList = pks.map(r => {
+    const rpId = r.rp_id || cfg.legacyRpId;
+    const provider = providerForAaguid(r.aaguid);
+    return { id: r.id, label: r.label || provider, provider, aaguid: r.aaguid || null, rpId, here: rpId === cfg.rpId, backedUp: !!r.backed_up, createdAt: r.created_at, lastUsedAt: r.last_used_at };
+  });
+  const here = passkeyList.filter(p => p.here).length;
   return {
     // `passkeysHere`: passkeys that work on the address this request came from (a passkey works only where it was made).
-    account: { name: account.display_name, passkeys: n, passkeysHere: here, emails, host: cfg.rpId, createdAt: account.created_at },
+    // `userId`: base64url WebAuthn user handle used by the client Signal API (signalAllAcceptedCredentials / signalCurrentUserDetails).
+    account: { name: account.display_name, userId: b64u(Buffer.from(account.id)), passkeys: passkeyList.length, passkeysHere: here, passkeyList, emails, host: cfg.rpId, createdAt: account.created_at },
     // `stale` = the organizer released the name or the club's creating phone changed since it was linked: it can't be restored.
     identities: rows.map(r => ({ code: r.code, club: r.club_name, kind: r.kind, name: r.kind === 'player' ? r.player_name : null, stale: !fresh(r) })),
     // Durable club memberships for session-backed auth (role reflects live roster status for co-organizers).
@@ -131,41 +144,44 @@ export default handler(async (req, res) => {
     const name = cleanLabel(body.name) || 'Dink Score player';
     const userId = b64u(randomBytes(16));
     const ch = await newChallengeRow(sql, 'register', userId); // the id the account will get, held until the passkey proves it
-    return send(res, 200, { challengeId: ch.id, options: creationOptions({ rpId: cfg.rpId, rpName: cfg.rpName, userId, userName: name, challenge: ch.challenge }) });
+    return send(res, 200, { challengeId: ch.id, options: await creationOptions({ rpId: cfg.rpId, rpName: cfg.rpName, userId, userName: name, challenge: ch.challenge }) });
   }
   if (action === 'register') {
     await throttle(sql, req, 'new', 10, '1 hour'); // every attempt counts, successful or not
     const ch = await takeChallenge(sql, body.challengeId, 'register');
     let reg;
-    try { reg = verifyRegistration({ credential: body.credential, challenge: ch.challenge, origin: cfg.origin, rpId: cfg.rpId }); }
+    try { reg = await verifyRegistration({ credential: body.credential, challenge: ch.challenge, origin: cfg.origin, rpId: cfg.rpId }); }
     catch { throw fail(400, 'That passkey could not be verified. Try again.'); }
     const name = cleanLabel(body.name) || 'Dink Score player';
+    const label = cleanLabel(body.label) || reg.provider;
     const [used] = await sql`SELECT 1 FROM passkeys WHERE id = ${reg.credId}`;
     if (used) throw fail(409, 'That passkey is already used by an account. Sign in instead.');
     // One statement, so an account never exists without its passkey (a clash on the passkey id fails the whole statement).
     await sql`WITH a AS (INSERT INTO accounts (id, display_name) VALUES (${ch.account_id}, ${name}) RETURNING id)
-      INSERT INTO passkeys (id, account_id, public_key, alg, sign_count, transports, rp_id) SELECT ${reg.credId}, a.id, ${reg.spki}, ${reg.alg}, ${reg.signCount}, ${reg.transports}, ${cfg.rpId} FROM a`;
+      INSERT INTO passkeys (id, account_id, public_key, alg, sign_count, transports, rp_id, label, aaguid, backed_up, device_type)
+      SELECT ${reg.credId}, a.id, ${reg.publicKey}, ${reg.alg}, ${reg.signCount}, ${reg.transports}, ${cfg.rpId}, ${label}, ${reg.aaguid}, ${reg.backedUp}, ${reg.deviceType} FROM a`;
     await startSession(sql, res, ch.account_id);
     return send(res, 201, { config: publicConfig, ...(await view(sql, { id: ch.account_id, display_name: name, created_at: new Date() }, cfg)) });
   }
   if (action === 'login-options') {
     await throttle(sql, req, 'opts', 30, '15 minutes');
     const ch = await newChallengeRow(sql, 'login', null);
-    return send(res, 200, { challengeId: ch.id, options: requestOptions({ rpId: cfg.rpId, challenge: ch.challenge }) });
+    return send(res, 200, { challengeId: ch.id, options: await requestOptions({ rpId: cfg.rpId, challenge: ch.challenge }) });
   }
   if (action === 'login') {
     const forgive = await throttle(sql, req, 'fail', 10, '15 minutes'); // only wrong answers keep their mark
     const ch = await takeChallenge(sql, body.challengeId, 'login');
     const cred = body.credential || {};
     const [pk] = typeof cred.id === 'string' && cred.id.length < 1400 ? await sql`SELECT id, account_id, public_key, alg, sign_count, coalesce(rp_id, ${cfg.legacyRpId}) AS rp_id FROM passkeys WHERE id = ${cred.id}` : [];
-    const bad = fail(401, 'That passkey is not linked to an account here.');
-    if (!pk || pk.rp_id !== cfg.rpId) throw bad; // a passkey only works on the address it was made on
+    // Explicit 404 when the passkey ID is unknown (or belongs to another RP ID) so the browser can trigger the WebAuthn Signal API (signalUnknownCredential).
+    if (!pk || pk.rp_id !== cfg.rpId) throw Object.assign(fail(404, 'That passkey is not linked to an account here.'), { extra: { unknownCredential: true, rpId: cfg.rpId } });
+    const bad = fail(401, 'That passkey could not be verified.');
     let out;
-    try { out = verifyAssertion({ credential: cred, challenge: ch.challenge, origin: cfg.origin, rpId: pk.rp_id, spki: pk.public_key, alg: pk.alg, signCount: pk.sign_count }); }
+    try { out = await verifyAssertion({ credential: cred, challenge: ch.challenge, origin: cfg.origin, rpId: pk.rp_id, publicKey: pk.public_key, alg: pk.alg, signCount: pk.sign_count }); }
     catch { throw bad; }
     if (out.userHandle && out.userHandle !== pk.account_id) throw bad;
     // Compare-and-set the counter, so a replayed or cloned assertion racing this one can't both succeed.
-    const upd = await sql`UPDATE passkeys SET sign_count = ${out.signCount}, last_used_at = now() WHERE id = ${pk.id} AND sign_count = ${pk.sign_count} RETURNING account_id`;
+    const upd = await sql`UPDATE passkeys SET sign_count = ${out.signCount}, backed_up = ${out.backedUp}, last_used_at = now() WHERE id = ${pk.id} AND sign_count = ${pk.sign_count} RETURNING account_id`;
     if (!upd.length) throw bad;
     await forgive();
     const [account] = await sql`SELECT id, display_name, created_at FROM accounts WHERE id = ${pk.account_id}`;
@@ -185,15 +201,16 @@ export default handler(async (req, res) => {
     const ids = (await sql`SELECT id FROM passkeys WHERE account_id = ${acc.id}`).map(r => r.id);
     if (ids.length >= MAX_PASSKEYS) throw fail(400, 'An account can have up to 10 passkeys.');
     const ch = await newChallengeRow(sql, 'handoff-reg', acc.id);
-    return send(res, 200, { challengeId: ch.id, options: creationOptions({ rpId: cfg.rpId, rpName: cfg.rpName, userId: acc.id, userName: acc.display_name || 'Dink Score player', challenge: ch.challenge, excludeIds: ids }) });
+    return send(res, 200, { challengeId: ch.id, options: await creationOptions({ rpId: cfg.rpId, rpName: cfg.rpName, userId: acc.id, userName: acc.display_name || 'Dink Score player', challenge: ch.challenge, excludeIds: ids }) });
   }
   if (action === 'handoff-add') {
     await throttle(sql, req, 'new', 10, '1 hour');
     const ch = await takeChallenge(sql, body.challengeId, 'handoff-reg');
     let reg;
-    try { reg = verifyRegistration({ credential: body.credential, challenge: ch.challenge, origin: cfg.origin, rpId: cfg.rpId }); }
+    try { reg = await verifyRegistration({ credential: body.credential, challenge: ch.challenge, origin: cfg.origin, rpId: cfg.rpId }); }
     catch { throw fail(400, 'That passkey could not be verified. Try again.'); }
-    const rows = await sql`INSERT INTO passkeys (id, account_id, public_key, alg, sign_count, transports, rp_id) VALUES (${reg.credId}, ${ch.account_id}, ${reg.spki}, ${reg.alg}, ${reg.signCount}, ${reg.transports}, ${cfg.rpId}) ON CONFLICT DO NOTHING RETURNING id`;
+    const label = cleanLabel(body.label) || reg.provider;
+    const rows = await sql`INSERT INTO passkeys (id, account_id, public_key, alg, sign_count, transports, rp_id, label, aaguid, backed_up, device_type) VALUES (${reg.credId}, ${ch.account_id}, ${reg.publicKey}, ${reg.alg}, ${reg.signCount}, ${reg.transports}, ${cfg.rpId}, ${label}, ${reg.aaguid}, ${reg.backedUp}, ${reg.deviceType}) ON CONFLICT DO NOTHING RETURNING id`;
     if (!rows.length) throw fail(409, 'That passkey is already used by an account.');
     const [account] = await sql`SELECT id, display_name, created_at FROM accounts WHERE id = ${ch.account_id}`;
     await startSession(sql, res, account.id);
@@ -270,16 +287,38 @@ export default handler(async (req, res) => {
     const ids = (await sql`SELECT id FROM passkeys WHERE account_id = ${account.id}`).map(r => r.id); // all of them, so no authenticator re-registers one
     if (ids.length >= MAX_PASSKEYS) throw fail(400, 'An account can have up to 10 passkeys.');
     const ch = await newChallengeRow(sql, 'passkey', account.id);
-    return send(res, 200, { challengeId: ch.id, options: creationOptions({ rpId: cfg.rpId, rpName: cfg.rpName, userId: account.id, userName: account.display_name || 'Dink Score player', challenge: ch.challenge, excludeIds: ids }) });
+    return send(res, 200, { challengeId: ch.id, options: await creationOptions({ rpId: cfg.rpId, rpName: cfg.rpName, userId: account.id, userName: account.display_name || 'Dink Score player', challenge: ch.challenge, excludeIds: ids }) });
   }
   if (action === 'passkey-add') {
     const ch = await takeChallenge(sql, body.challengeId, 'passkey');
     if (ch.account_id !== account.id) throw fail(400, 'That sign-in expired. Start again.');
     let reg;
-    try { reg = verifyRegistration({ credential: body.credential, challenge: ch.challenge, origin: cfg.origin, rpId: cfg.rpId }); }
+    try { reg = await verifyRegistration({ credential: body.credential, challenge: ch.challenge, origin: cfg.origin, rpId: cfg.rpId }); }
     catch { throw fail(400, 'That passkey could not be verified. Try again.'); }
-    const rows = await sql`INSERT INTO passkeys (id, account_id, public_key, alg, sign_count, transports, rp_id) VALUES (${reg.credId}, ${account.id}, ${reg.spki}, ${reg.alg}, ${reg.signCount}, ${reg.transports}, ${cfg.rpId}) ON CONFLICT DO NOTHING RETURNING id`;
+    const label = cleanLabel(body.label) || reg.provider;
+    const rows = await sql`INSERT INTO passkeys (id, account_id, public_key, alg, sign_count, transports, rp_id, label, aaguid, backed_up, device_type) VALUES (${reg.credId}, ${account.id}, ${reg.publicKey}, ${reg.alg}, ${reg.signCount}, ${reg.transports}, ${cfg.rpId}, ${label}, ${reg.aaguid}, ${reg.backedUp}, ${reg.deviceType}) ON CONFLICT DO NOTHING RETURNING id`;
     if (!rows.length) throw fail(409, 'That passkey is already used by an account.');
+    return send(res, 200, await view(sql, account, cfg));
+  }
+  if (action === 'passkey-rename') {
+    const id = typeof body.id === 'string' && body.id.length < 1400 ? body.id : '';
+    const label = cleanLabel(body.label);
+    if (!id) throw fail(400, 'Choose a passkey to rename.');
+    if (!label) throw fail(400, 'Enter a name for this passkey.');
+    const rows = await sql`UPDATE passkeys SET label = ${label} WHERE id = ${id} AND account_id = ${account.id} RETURNING id`;
+    if (!rows.length) throw fail(404, 'That passkey is not on your account.');
+    return send(res, 200, await view(sql, account, cfg));
+  }
+  if (action === 'passkey-delete') {
+    const id = typeof body.id === 'string' && body.id.length < 1400 ? body.id : '';
+    if (!id) throw fail(400, 'Choose a passkey to remove.');
+    const [{ pk, em, has }] = await sql`SELECT
+      (SELECT count(*) FROM passkeys WHERE account_id = ${account.id})::int AS pk,
+      (SELECT count(*) FROM account_emails WHERE account_id = ${account.id})::int AS em,
+      (SELECT count(*) FROM passkeys WHERE account_id = ${account.id} AND id = ${id})::int AS has`;
+    if (!has) throw fail(404, 'That passkey is not on your account.');
+    if (pk < 2 && em < 1) throw fail(400, 'That is the only way to sign in to this account. Add another passkey or an email address first.');
+    await sql`DELETE FROM passkeys WHERE id = ${id} AND account_id = ${account.id}`;
     return send(res, 200, await view(sql, account, cfg));
   }
   if (action === 'email-remove') {
@@ -292,7 +331,7 @@ export default handler(async (req, res) => {
   }
   if (action === 'export') { // the account's own data; no keys, hashes or session ids
     const [pks, ems, ids, memberships] = await Promise.all([
-      sql`SELECT rp_id, created_at, last_used_at FROM passkeys WHERE account_id = ${account.id} ORDER BY created_at`,
+      sql`SELECT label, aaguid, rp_id, backed_up, created_at, last_used_at FROM passkeys WHERE account_id = ${account.id} ORDER BY created_at`,
       sql`SELECT email, created_at, last_used_at FROM account_emails WHERE account_id = ${account.id} ORDER BY created_at, email`,
       identityRows(sql, account.id),
       clubRows(sql, account.id)
@@ -301,7 +340,7 @@ export default handler(async (req, res) => {
       format: 'dink-score-account-export', version: 1, exportedAt: new Date().toISOString(),
       account: { name: account.display_name, createdAt: account.created_at },
       emails: ems.map(r => ({ email: r.email, addedAt: r.created_at, lastUsedAt: r.last_used_at })),
-      passkeys: pks.map(r => ({ address: r.rp_id || cfg.legacyRpId, addedAt: r.created_at, lastUsedAt: r.last_used_at })),
+      passkeys: pks.map(r => ({ label: r.label || providerForAaguid(r.aaguid), provider: providerForAaguid(r.aaguid), address: r.rp_id || cfg.legacyRpId, backedUp: !!r.backed_up, addedAt: r.created_at, lastUsedAt: r.last_used_at })),
       clubs: ids.map(r => ({ club: r.club_name, kind: r.kind, name: r.kind === 'player' ? r.player_name : null })),
       memberships: memberships.map(r => ({ club: r.club_name, role: r.role, name: r.player_name || null, joinedAt: r.joined_at }))
     });
