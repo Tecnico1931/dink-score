@@ -51,7 +51,7 @@ export async function servePublic(req, res) {
   res.statusCode = 200;
   res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=20');
   if (fmt === 'html') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(pageHTML(v, token, safeOrigin(req))); }
-  if (fmt === 'png') { res.setHeader('Content-Type', 'image/png'); return res.end((v.kind === 'game' ? gameCard : sessionCard)(cardModel(v))); }
+  if (fmt === 'png') { res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.setHeader('Content-Type', 'image/png'); return res.end((v.kind === 'game' ? gameCard : sessionCard)(cardModel(v))); }
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify({ ...v, title: preview(v).title }));
 }

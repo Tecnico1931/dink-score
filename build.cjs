@@ -161,8 +161,10 @@ const csp = [
   "base-uri 'none'",
   "form-action 'self'",
   "frame-src https://dashboard.dupr.com https://uat.dupr.gg",       // DUPR's login iframe (Connect DUPR); nothing else may be framed
-  "frame-ancestors 'none'"
+  "frame-ancestors 'none'",
+  "report-to csp-endpoint"
 ].join('; ');
+const cspReportOnly = "require-trusted-types-for 'script'; report-to csp-endpoint";
 const vercel = {
   // /b/<token> is the public bracket page: the same shell for every token, which then asks /api/bracket for the data.
   // /r/<token> is a shared result: api/_resultpublic.js (via api/bracket.js) renders the page (with preview tags) and the card image.
@@ -174,10 +176,20 @@ const vercel = {
     source: '/(.*)',
     headers: [
       { key: 'Content-Security-Policy', value: csp },
+      { key: 'Content-Security-Policy-Report-Only', value: cspReportOnly },
+      { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/report"' },
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+      { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
+      { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()' }
+    ]
+  }, {
+    source: '/r/:token/card.png',
+    headers: [
+      { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' }
     ]
   }]
 };

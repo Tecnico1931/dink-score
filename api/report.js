@@ -1,7 +1,8 @@
-// POST /api/report {message, stack, source, line, col, page}: the browser's window.onerror / unhandledrejection reports.
+// POST /api/report: accepts browser window.onerror / unhandledrejection JSON, Reporting API batches
+// (application/reports+json), and legacy CSP reports (application/csp-report).
 // Forwarded to ERROR_REPORT_URL when set (see api/_report.js); otherwise accepted and dropped. Never touches the database.
 import { readBody, send, fail, clientIp } from './_db.js';
-import { reportError, reportingOn } from './_report.js';
+import { reportError, reportingOn, parseReports } from './_report.js';
 
 const seen = new Map(); // address -> {n, t}: 10 reports per minute per address, per server instance
 export default async function (req, res) {
@@ -14,7 +15,8 @@ export default async function (req, res) {
     if (seen.size > 5000) seen.clear();
     if (++s.n > 10) { res.statusCode = 204; return res.end(); }
     const body = await readBody(req);
-    await reportError('client', body && typeof body === 'object' ? body : {});
+    const items = parseReports(body, (req.headers || {})['content-type']);
+    for (const item of items) await reportError(item.kind, item.raw);
     res.statusCode = 204; res.end();
   } catch (err) { send(res, err.status || 500, { error: err.status ? err.message : 'Something went wrong.' }); }
 }
