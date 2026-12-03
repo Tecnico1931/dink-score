@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { section } from './helpers/app.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { setSheet, closeSheet } = new Function(`${section('DIALOG')}\nreturn { setSheet, closeSheet };`)();
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const news = read('src/app/tutorial.js').match(/const NEWS = \{ id: '([^']+)'[\s\S]*?\n\] \};/);
 
@@ -79,13 +81,13 @@ function loadTutorial(over = {}) {
   const document = { activeElement: { isConnected: true, focus() { state.focused = 'opener'; } }, addEventListener() {} };
   const BALL_IMG = (cls, px) => `<img class="${cls}" width="${px}" height="${px}">`;
   const fn = new Function(
-    'state', 'store', '$', 'announce', 'window', 'navigator', 'document', 'API_OK', 'BALL_IMG',
+    'state', 'store', '$', 'announce', 'window', 'navigator', 'document', 'API_OK', 'BALL_IMG', 'setSheet', 'closeSheet',
     `let live = state.live, clubSheet = state.clubSheet, logForm = state.logForm, newGameOpen = state.newGameOpen, inboxOpen = state.inboxOpen, settingsOpen = state.settingsOpen, profile = state.profile, shareSheet = state.shareSheet, replay = state.replay, ratingExplain = state.ratingExplain, dssoUI = state.dssoUI, evScreen = state.evScreen, lgScreen = state.lgScreen;
      const sync = () => { ({ live, clubSheet, logForm, newGameOpen, inboxOpen, settingsOpen, profile, shareSheet, replay, ratingExplain, dssoUI, evScreen, lgScreen } = state); };
      ${src}
      return { tourSteps, renderTour: () => { sync(); renderTour(); }, closeNews: () => { sync(); closeNews(); }, isNewsOpen: () => newsOpen };`
   );
-  return Object.assign(fn(state, store, $, announce, window, navigator, document, true, BALL_IMG), { root, state });
+  return Object.assign(fn(state, store, $, announce, window, navigator, document, true, BALL_IMG, setSheet, closeSheet), { root, state });
 }
 
 test('first-visit tour steps 2 and 3 match the New game sheet and the center score call', () => {

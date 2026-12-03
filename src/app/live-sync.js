@@ -141,8 +141,10 @@ let toastTimer;
 function showToast(msg, inCourt = true) {
   if (inCourt && live) { announce(msg); live.toast = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (live) { live.toast = null; renderCourt(); } }, 3500); return; }
   announce(msg);
-  const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 3000);
+  const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('popover', 'manual'); el.textContent = msg;
+  document.body.appendChild(el);
+  if (el.showPopover) { try { el.showPopover(); } catch {} }
+  setTimeout(() => el.remove(), 3000);
 }
 function startGame(cfgOverride) {
   const cfg = cfgOverride || { mode: setup.mode, scoring: setup.scoring, target: +setup.target, winBy: +setup.winBy, first: setup.first, teams: [teamPlayers(0), teamPlayers(1)] };

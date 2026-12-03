@@ -101,7 +101,8 @@ test('the page wires the bell between the club chip and the avatar, with an acce
   assert.match(html, /aria-label="\$\{Inbox\.label\(n\)\}"/);
   assert.match(html, /\.bell-btn \{[^}]*width: 44px; height: 44px/);
   assert.match(html, /announce\(Inbox\.say\(said\)\)/);
-  assert.match(html, /e\.key === 'Escape' && inboxOpen/);
+  assert.match(html, /<dialog class="sheet-dlg" closedby="any" aria-labelledby="inbox-h">/);
+  assert.match(html, /kind => \{ if \(kind === 'close'\) closeInbox\(\); \}/);
 });
 
 test('opening Notification settings from Inbox closes Inbox before opening #sheet3 and moves focus (UX-01)', async () => {

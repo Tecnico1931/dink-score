@@ -44,19 +44,17 @@ const lgTyping = () => { const a = document.activeElement; return !!(a && /^(INP
 function renderLeagues(force) {
   const root = $('#leagues');
   if (!root) return;
-  const open = !!(lgScreen && club);
-  const ev = $('#events'); if (ev) ev.inert = open; // the events screen behind is out of reach while this one is open
-  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el && !evScreen) el.inert = false; } return; }
-  for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = true; }
+  const open = !!(lgScreen && club && !(live && live.open));
+  if (!open) { closeSheet(root); return; }
   if (!force && lgTyping()) return;
   const html = lgHTML();
-  if (root._html === html) return;
-  const old = root.querySelector('.ev-screen'), key = lgScreen.view + ':' + (lgScreen.id || '');
-  const y = old && root._key === key ? old.scrollTop : 0;
-  root.innerHTML = html; root._html = html; root._key = key;
-  const sc = root.querySelector('.ev-screen');
-  if (sc && y) sc.scrollTop = y;
-  if (!old || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
+  const key = lgScreen.view + ':' + (lgScreen.id || '');
+  const had = !!root.querySelector('.ev-screen');
+  if (!setSheet(root, html, key, kind => {
+    if (kind === 'cancel') { lgAct('back', {}); if (lgScreen) return false; }
+    else if (kind === 'close' && lgScreen) { lgAct('back', {}); if (lgScreen) renderLeagues(true); }
+  })) return;
+  if (!had || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
 }
 setInterval(() => { if (lgScreen && lgScreen.view === 'detail' && !document.hidden && !lgScreen.busy && club) lgLoad(lgScreen.id, true); }, 8000);
 
@@ -65,8 +63,8 @@ function lgHTML() {
   const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize(), L.place) : '';
   const body = where + (s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s));
   const title = s.view === 'new' ? 'New league or ladder' : s.view === 'detail' ? (L ? L.name : 'League') : 'Leagues and ladders';
-  return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="lg-h"><div class="ev-wrap">
-    <div class="ev-top"><button class="ev-back" data-lg="back" aria-label="${s.view === 'list' ? 'Close leagues and ladders' : s.fromTab ? 'Back to Events' : 'Back to leagues and ladders'}">${ICON.back}</button><h2 id="lg-h">${esc(title)}</h2></div>${body}</div></div>`;
+  return `<dialog class="ev-screen" closedby="any" aria-labelledby="lg-h"><div class="ev-wrap">
+    <div class="ev-top"><button class="ev-back" data-lg="back" aria-label="${s.view === 'list' ? 'Close leagues and ladders' : s.fromTab ? 'Back to Events' : 'Back to leagues and ladders'}">${ICON.back}</button><h2 id="lg-h">${esc(title)}</h2></div>${body}</div></dialog>`;
 }
 const lgProgress = e => e.kind === 'ladder' ? `${e.results} result${e.results === 1 ? '' : 's'} this season${e.top ? ` · top: ${lgName(e.top)}` : ''}`
   : e.status === 'done' ? `Season finished${e.champions && e.champions[0] ? ` · ${e.champions.map(c => c ? lgName(c) : '').filter(Boolean).join(', ')}` : ''}` : `${e.played} of ${e.matches} matches played`;

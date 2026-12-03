@@ -755,7 +755,6 @@ h3 { font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size
 .delta-btn { border: 0; background: transparent; font: inherit; color: inherit; padding: 0 2px; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 999px; }
 .delta-pill { display: inline-flex; align-items: center; gap: 3px; background: var(--surface-2); border-radius: 999px; padding: 4px 9px; line-height: 1.2; transition: transform .1s ease; }
 .delta-btn:active .delta-pill { transform: scale(.96); }
-.sheet-bg.explain { z-index: 94; }
 .exp-hero { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .exp-move { display: inline-flex; align-items: baseline; gap: 8px; font-family: var(--display); font-weight: 800; font-stretch: 75%; font-size: 38px; line-height: .95; font-variant-numeric: tabular-nums; }
 .exp-move .exp-before { color: var(--muted); font-size: 28px; }
@@ -915,7 +914,7 @@ h3 { font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size
 .progress b { display: block; height: 100%; background: #fff; border-radius: 2px; transition: width .35s ease; }
 .ripple { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: rgb(255 255 255 / .5); pointer-events: none; animation: ripple .65s ease-out forwards; }
 @keyframes ripple { to { transform: scale(20); opacity: 0; } }
-.celebration-confetti { position: fixed; inset: 0; z-index: 96; overflow: hidden; pointer-events: none; }
+.celebration-confetti { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; z-index: 96; overflow: hidden; pointer-events: none; }
 .celebration-confetti i { position: absolute; left: 50%; top: 38%; width: 9px; height: 6px; border-radius: 2px; background: var(--confetti); transform: translate(-50%, -50%) rotate(0deg); }
 @media (prefers-reduced-motion: no-preference) {
   .celebration-confetti i { animation: confetti-burst 900ms cubic-bezier(.16, .8, .3, 1) var(--d, 0ms) forwards; }
@@ -923,7 +922,7 @@ h3 { font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size
 @keyframes confetti-burst { to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .celebration-confetti { display: none; } }
 /* The win effect: a band across the top of the screen (never over the court's buttons), pointer-events off, gone after 1.5 s. Still under reduced motion. */
-.rw-fx { position: fixed; left: 0; right: 0; top: 0; height: 44vh; height: 44dvh; z-index: 96; overflow: hidden; pointer-events: none; }
+.rw-fx { position: fixed; left: 0; right: 0; top: 0; bottom: auto; width: 100%; height: 44vh; height: 44dvh; margin: 0; padding: 0; border: 0; background: transparent; z-index: 96; overflow: hidden; pointer-events: none; }
 .rw-fx i { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; opacity: .95; transform: translate(var(--x, 0), var(--y, 0)) rotate(var(--r, 0deg)); }
 .rw-fx[data-fx="fireworks"] i { width: 10px; height: 10px; } .rw-fx[data-fx="trophy"] i { width: 18px; height: 18px; } .rw-fx[data-fx="supernova"] i { width: 22px; height: 22px; }
 .rw-fx[data-fx="confetti"] i { height: 11px; } .rw-fx[data-fx="pickles"] i { width: 12px; height: 20px; } .rw-fx[data-fx="paddles"] i { width: 20px; height: 20px; }
@@ -956,7 +955,7 @@ h3 { font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size
 }
 @media (max-height: 640px) { .big { font-size: clamp(84px, 22vh, 200px); } .avs i { width: 28px; height: 28px; font-size: 12px; } }
 
-.toast { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 95; background: var(--ball); color: var(--ball-ink); font-weight: 700; font-size: 15px; padding: 11px 18px; border-radius: 999px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); max-width: calc(100% - 32px); text-align: center; animation: drop .3s ease-out; }
+.toast { position: fixed; inset: auto; margin: 0; border: 0; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 95; background: var(--ball); color: var(--ball-ink); font-weight: 700; font-size: 15px; padding: 11px 18px; border-radius: 999px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); max-width: calc(100% - 32px); text-align: center; animation: drop .3s ease-out; }
 @keyframes drop { from { transform: translate(-50%, -10px); opacity: 0; } }
 
 /* Replay of a game scored live */
@@ -992,10 +991,10 @@ h3 { font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size
 .rp-ctl .btn { min-height: 52px; padding: 12px 10px; justify-content: center; gap: 6px; }
 .rp-ctl .btn svg { width: 20px; height: 20px; flex: none; }
 
-/* Sheets */
-.sheet-bg { position: fixed; inset: 0; z-index: 70; background: rgb(5 9 15 / .55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; }
-.sheet-bg.top { z-index: 90; }
-.sheet-bg.share { z-index: 92; }
+/* Sheets (native <dialog> in the top layer) */
+dialog.sheet-dlg { inset: auto 0 0 0; margin: 0 auto; padding: 0; border: 0; width: 100%; max-width: 560px; height: fit-content; max-height: calc(100vh - 24px - env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); background: transparent; color: var(--ink); overflow: hidden; border-radius: 28px 28px 0 0; display: flex; flex-direction: column; }
+dialog.sheet-dlg:not([open]) { display: none; }
+dialog.sheet-dlg::backdrop { background: rgb(5 9 15 / .55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 /* Share a result: preview of the card image (4:5), with the image's own rounded corners */
 .share-prev { align-self: center; flex: none; width: min(100%, 300px, calc((100dvh - 380px) * .8)); aspect-ratio: 4 / 5; border-radius: 7.8% / 6.2%; overflow: hidden; box-shadow: 0 18px 40px -22px rgb(5 9 15 / .55); }
 .share-prev.busy { background: var(--surface-2); }
@@ -1004,7 +1003,7 @@ h3 { font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size
 .share-prev img:not([src]) { visibility: hidden; }
 .share-pill { padding: 9px 14px; border-radius: 999px; font-size: 14px; gap: 6px; flex: none; }
 .share-pill svg, .share-ic { width: 16px; height: 16px; flex: none; }
-.sheet { background: var(--surface); color: var(--ink); width: 100%; max-width: 560px; max-height: calc(100% - 24px - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; border-radius: 28px 28px 0 0; padding: 22px max(20px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 16px; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
+.sheet { background: var(--surface); color: var(--ink); width: 100%; max-width: 560px; min-height: 0; max-height: calc(100vh - 24px - env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; border-radius: 28px 28px 0 0; padding: 22px max(20px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 16px; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; margin-top: -10px; flex: none; }
 .sheet p { margin: 0; color: var(--muted); }
@@ -1326,10 +1325,11 @@ button.dupr-btn { font-size: 12px; font-weight: 700; color: var(--ink); backgrou
 .club-list .btn { padding: 8px 14px; min-height: 44px; border-radius: 12px; font-size: 14px; flex: none; }
 @media (max-width: 380px) { .pf-stats { grid-template-columns: repeat(2, 1fr); } }
 
-/* First-visit tutorial */
-.tour-bg { position: fixed; inset: 0; z-index: 100; background: rgb(5 9 15 / .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
-  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-.tour { background: var(--surface); color: var(--ink); width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; border-radius: 30px; box-shadow: 0 30px 80px -20px rgb(0 0 0 / .6); display: flex; flex-direction: column; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
+/* First-visit tutorial (native <dialog> in the top layer) */
+dialog.tour-dlg { inset: 0; margin: auto; padding: 0; border: 0; width: calc(100% - max(32px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))); max-width: 420px; height: fit-content; max-height: calc(100vh - max(32px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px))); max-height: calc(100dvh - max(32px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px))); background: transparent; color: var(--ink); overflow: visible; display: flex; flex-direction: column; }
+dialog.tour-dlg:not([open]) { display: none; }
+dialog.tour-dlg::backdrop { background: rgb(5 9 15 / .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.tour { background: var(--surface); color: var(--ink); width: 100%; max-width: 420px; max-height: inherit; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 30px; box-shadow: 0 30px 80px -20px rgb(0 0 0 / .6); display: flex; flex-direction: column; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
 .tour-art { height: 210px; flex: none; border-radius: 30px 30px 0 0; background: #0B1220; border-bottom: 1px solid var(--line); position: relative; overflow: hidden; display: grid; place-items: center; }
 .tour-art::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 70% at 50% 0%, rgb(255 255 255 / .12), transparent 60%); }
 .tour-body { padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -1348,7 +1348,7 @@ button.dupr-btn { font-size: 12px; font-weight: 700; color: var(--ink); backgrou
 .news-ic { font-size: 24px; line-height: 1.2; flex: none; width: 32px; text-align: center; }
 .news-item p { margin: 2px 0 0; font-size: 14px; }
 .news { overflow: hidden; }
-.news .tour-body { overflow-y: auto; min-height: 0; }
+.news .tour-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .news .tour-foot { padding-top: 12px; border-top: 1px solid var(--line); }
 .news .tour-foot .btn { min-height: 44px; }
 .tour-skip { position: absolute; top: 14px; right: 14px; z-index: 2; border: 0; background: rgb(255 255 255 / .14); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
@@ -1400,7 +1400,9 @@ button.dupr-btn { font-size: 12px; font-weight: 700; color: var(--ink); backgrou
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 /* Events: tournaments and rotating doubles */
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.ev-screen { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+dialog.ev-screen { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+dialog.ev-screen:not([open]) { display: none; }
+dialog.ev-screen::backdrop { background: transparent; }
 .ev-wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px;
   padding: calc(14px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 .ev-top { display: flex; align-items: center; gap: 12px; }
@@ -1754,6 +1756,8 @@ h2.h-sub { font-size: 19px; letter-spacing: -.01em; font-stretch: 90%; }
 :root[data-outdoor] .club-row { border: 2px solid var(--ink); }
 :root[data-outdoor] .stepper .sb .target-pill { border: 2px solid var(--ink); }
 :root[data-outdoor] .stepper .sb .target-pill[aria-pressed="true"] { background: var(--c); color: var(--on-court); border-color: var(--c); }
+:root[data-outdoor] dialog.sheet-dlg::backdrop, :root[data-outdoor] dialog.tour-dlg::backdrop { background: rgb(0 0 0 / .72); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-outdoor] .sheet { box-shadow: inset 0 2px 0 var(--ink); }
 /* Large scores: the numbers fill the court, the names and call grow with them. */
 :root[data-large] .rules-jump a { font-size: 15px; }
 :root[data-large] .rx-btn { font-size: 16px; }
@@ -3026,17 +3030,6 @@ async function pinSet(oldPin, pin, again) {
   } catch (err) { clubSheet.busy = false; clubSheet.error = err.message; renderClub(); }
 }
 
-// Replace a sheet's HTML only when it changed. A re-render of the same open sheet keeps its scroll position
-// and doesn't replay the slide-up animation (the club refresh re-renders every 15 seconds).
-function setSheet(root, html, key) {
-  if (root._html === html) return false;
-  const old = root._key === key ? root.querySelector('.sheet') : null;
-  const y = old ? old.scrollTop : 0;
-  root.innerHTML = html; root._html = html; root._key = key;
-  const sh = root.querySelector('.sheet');
-  if (old && sh) { sh.style.animation = 'none'; sh.scrollTop = y; }
-  return true;
-}
 // The "You" sheet: person and device things (not club things), opened from the avatar. Every row opens a sheet that already existed.
 function rowIco(e) { return e ? `<span class="row-ico" aria-hidden="true">${e}</span>` : ''; }
 function youRow(act, ico, title, hint, extra = '') { return `<button type="button" class="you-row" ${act}>${rowIco(ico)}<span><b>${title}</b><small>${hint}</small></span>${extra}<span class="chev" aria-hidden="true">›</span></button>`; }
@@ -3118,10 +3111,19 @@ function clubHomeHTML(c) {
     <div class="btns"><button type="button" class="btn btn-soft" data-act="club-close">Done</button>
       <button type="button" class="btn btn-line-danger" data-act="club-leave">Leave ${esc(club.name)} on this phone</button></div>`;
 }
+let clubOpener = null;
+function closeClub() {
+  const back = clubOpener; clubOpener = null;
+  saveAfterJoin = null; pickupSaveAfter = false; clubSheet = null;
+  renderClub();
+  if (renderPending) safeRender();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
+}
 function renderClub() {
   const root = $('#sheet3');
   if (!root) return;
-  if (!clubSheet) { watchStopScan(); acctStopConditional(); youHome = false; root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!clubSheet) { watchStopScan(); acctStopConditional(); youHome = false; closeSheet(root); return; }
+  if (!root.querySelector('dialog') && document.activeElement && !root.contains(document.activeElement)) clubOpener = document.activeElement;
   const c = clubSheet;
   if (c.view !== 'watch-link') watchStopScan();
   if (c.view !== 'account') acctStopConditional();
@@ -3308,8 +3310,8 @@ function renderClub() {
   // The title shares the row with the close button, like the Inbox, Settings and Log sheets; a view that does not open with its h2 keeps the old empty row.
   const lead = body.match(/^\s*(<h2\b[^>]*>[\s\S]*?<\/h2>)/);
   if (lead) body = body.slice(lead[0].length);
-  setSheet(root, `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="club-h"><span class="grip"></span>
-    <div class="sheet-head">${lead ? lead[1] : '<span></span>'}<button type="button" class="x" data-act="club-close" aria-label="Close">✕</button></div>${body}</div></div>`, c.view);
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="club-h"><div class="sheet"><span class="grip"></span>
+    <div class="sheet-head">${lead ? lead[1] : '<span></span>'}<button type="button" class="x" data-act="club-close" aria-label="Close">✕</button></div>${body}</div></dialog>`, c.view, kind => { if (kind === 'close') closeClub(); });
   if (c.view === 'watch-link') watchReattach(); // a redraw replaced the camera's <video>
 }
 // Changes the server refused. Each can be retried, fixed (a game's score), exported, or, only when the person says so, discarded.
@@ -3437,9 +3439,6 @@ window.addEventListener('online', () => { if (club) flush(); });
 /* ---------- views ---------- */
 const MARK = `<svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="var(--ink)"/><image href="/icons/pickleball.svg" x="5" y="5" width="24" height="24"/></svg>`;
 
-// Set body overflow only when it actually changes (WebKit can reset scroll position on reassignment).
-function lockBody(on) { if (shareSheet || newGameOpen) on = true; const v = on ? 'hidden' : ''; if (document.body.style.overflow !== v) document.body.style.overflow = v; }
-
 // The Events tab is a page: game nights, the standings of what is live, then the events and leagues with a Standings and a TV button each.
 // An event or league opens as a screen over it (evTab.at = 0 refreshes the page when that screen closes).
 function eventsTabView() {
@@ -3500,7 +3499,8 @@ function renderApp() {
   renderSettings();
   renderTour();
   renderEvents();
-  renderInbox(); // after renderEvents, which un-inerts the page behind when no event screen is open
+  renderLeagues();
+  renderInbox();
   inboxLoadLeagues();
   if (document.body.scrollTop !== y) document.body.scrollTop = y;
 }
@@ -3609,7 +3609,7 @@ function setupSummary(s) {
 // New game is a bottom sheet opened from the tile at the top of Play; Start game closes it and opens the court.
 function newGameHTML() {
   const names = rosterNames();
-  return `<div class="sheet-bg top" role="dialog" aria-modal="true" aria-labelledby="new-h"><div class="sheet newgame"><span class="grip"></span>
+  return `<dialog class="sheet-dlg" closedby="any" aria-labelledby="new-h"><div class="sheet newgame"><span class="grip"></span>
     <div class="sheet-head"><h2 id="new-h" tabindex="-1">New game</h2><span class="sh-end"><button type="button" class="link" data-act="clear-names" ${setup.names.flat().some(n => n && n.trim()) ? '' : 'hidden'}>Clear names</button><button type="button" class="x" data-act="new-close" aria-label="Close">✕</button></span></div>
     <div class="setup-opts">
       <button type="button" class="setup-opts-toggle" data-act="setup-opts" aria-expanded="${setupOptsOpen}" aria-controls="setup-opts-panel"><span class="setup-opts-summary">${esc(setupSummary(setup))}</span><span class="setup-opts-act">${setupOptsOpen ? 'Hide' : 'Edit'}<svg class="setup-opts-chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
@@ -3634,15 +3634,14 @@ function newGameHTML() {
     ${API_OK && !club && !pickup ? `<p class="note" style="margin-top:8px;text-align:center">No club needed. Games stay on this phone until you save them to a club.</p>` : ''}
     ${API_OK && !pickup ? `<p class="note" style="margin-top:8px;text-align:center"><button type="button" class="link" data-act="pk-open">Playing with people you don't know? Start a pickup session</button></p>` : ''}
     ${pickup ? `<p class="note" style="margin-top:8px;text-align:center">Games you finish are added to the pickup session, not to a club.</p>` : ''}
-  </div></div>`;
+  </div></dialog>`;
 }
 function renderNewGame() {
   const root = $('#sheet10');
   if (!root) return;
-  if (!newGameOpen) { if (root._html) { root.replaceChildren(); root._html = root._key = ''; if (!(live && live.open)) lockBody(!!logForm); } return; }
-  lockBody(true);
+  if (!newGameOpen) { closeSheet(root); return; }
   const hadSheet = !!root.querySelector('.sheet');
-  setSheet(root, newGameHTML(), 'new');
+  setSheet(root, newGameHTML(), 'new', kind => { if (kind === 'close') closeNewGame(); });
   if (!hadSheet) { const h = $('#new-h'); if (h) h.focus({ preventScroll: true }); }
 }
 function closeNewGame() {
@@ -3845,11 +3844,11 @@ let lastTap = null; // where the last rally tap landed, for the ripple
 
 function renderCourt() {
   const root = $('#overlay');
-  const behind = off => { for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = off || !!(evScreen && club); } }; // the page behind is out of reach while the court is up
+  const behind = off => { for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = off; } }; // the page behind is out of reach while the court is up
   const ae = document.activeElement, keyOf = el => el.dataset.rally != null ? `[data-rally="${el.dataset.rally}"]` : el.dataset.act ? `[data-act="${el.dataset.act}"]` : el.matches('.sheet h2') ? '.sheet h2' : '';
   const keep = root.contains(ae) && ae !== root ? keyOf(ae) : null;
-  if (!live || !live.open) { root.replaceChildren(); behind(false); lockBody(!!logForm); return; }
-  behind(true); lockBody(true);
+  if (!live || !live.open) { closeSheet(root.querySelector('.court-sheet')); root.replaceChildren(); behind(false); return; }
+  behind(true);
   const s = live.state, cfg = s.cfg;
   const callParts = PB.call(s);
   const callLabels = callParts.length === 3 ? ['Serving', 'Receiving', 'Server'] : ['Serving', 'Receiving'];
@@ -3875,10 +3874,11 @@ function renderCourt() {
         <span class="progress" aria-hidden="true"><b style="width:${pct}%"></b></span>
       </span><span class="vh">. Press when ${esc(teamLabel(cfg.teams[t]))} wins the rally</span></button>`;
   };
-  let sheet = '';
+  let sheet = '', sheetKey = '', sheetDismiss = null;
   if (s.winner !== null) {
     const w = s.winner;
-    sheet = `<div class="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="win-h"><span class="grip"></span>
+    sheetKey = 'win';
+    sheet = `<dialog class="sheet-dlg" closedby="none" aria-labelledby="win-h"><div class="sheet"><span class="grip"></span>
       <div class="sheet-head"><h2 class="winner-line" id="win-h">${esc(teamLabel(cfg.teams[w]))} ${cfg.teams[w].length > 1 ? 'win' : 'wins'}</h2><button class="btn btn-soft share-pill" data-act="share-live">${ICON.share}Share</button></div>
       ${resultBlock(cfg.teams, s.score, w)}
       <div class="facts"><div><b>${s.rallies}</b><small>Rallies</small></div><div><b>${minutes(s)} min</b><small>Duration</small></div><div><b>${cfg.scoring === 'rally' ? 'Rally' : 'Side-out'}</b><small>To ${cfg.target}</small></div></div>
@@ -3887,18 +3887,25 @@ function renderCourt() {
       <div class="btns">${live.event ? '' : '<button class="btn btn-ball" data-act="rematch">Save and rematch</button>'}
         <button class="btn ${live.event ? 'btn-ball' : 'btn-ink'}" data-act="finish">${live.event ? 'Save result' : 'Save and finish'}</button>
         ${API_OK && !club && !pickup && !live.event ? '<button class="btn btn-blue" data-act="finish-club">Save to a club</button>' : ''}
-        <button class="btn btn-soft" data-act="undo">Undo last rally</button></div></div></div>`;
+        <button class="btn btn-soft" data-act="undo">Undo last rally</button></div></div></dialog>`;
   } else if (live.confirmEnd) {
-    sheet = `<div class="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="end-h"><span class="grip"></span>
+    sheetKey = 'end';
+    sheetDismiss = kind => { if (kind === 'close' && live && live.confirmEnd) { live.confirmEnd = false; renderCourt(); } };
+    sheet = `<dialog class="sheet-dlg" closedby="any" aria-labelledby="end-h"><div class="sheet"><span class="grip"></span>
       <h2 class="winner-line" id="end-h">Leave this game?</h2>
       <p>It's ${s.score[0]}–${s.score[1]}. Pause to pick it up later, or end it. Unfinished games stay out of your record.</p>
       <div class="btns"><button class="btn btn-ink" data-act="minimize">Pause game</button>
         <button class="btn btn-soft" data-act="keep">Keep playing</button>
-        <button class="btn btn-danger" data-act="discard">End without saving</button></div></div></div>`;
+        <button class="btn btn-danger" data-act="discard">End without saving</button></div></div></dialog>`;
   }
   const fresh = s.rallies === 0;
   const hadSheet = !!root.querySelector('.sheet');
-  root.innerHTML = `<div class="court" role="group" aria-label="Scoring"${sheet ? ' inert' : ''}>
+  let host = root.querySelector('.court-host'), sheetRoot = root.querySelector('.court-sheet');
+  if (!host || !sheetRoot) {
+    root.innerHTML = '<div class="court-host"></div><div class="court-sheet"></div>';
+    host = root.querySelector('.court-host'); sheetRoot = root.querySelector('.court-sheet');
+  }
+  host.innerHTML = `<div class="court" role="group" aria-label="Scoring">
     <div class="court-top">
       <button class="icon-btn" data-act="end" aria-label="Leave game">${ICON.back}</button>
       <div class="match"><b id="court-clock">${clock(Date.now() - s.startedAt)}</b><span>${live.event ? esc(live.event.name) + ': ' : ''}${cfg.mode === 'doubles' ? 'Doubles' : 'Singles'}, ${cfg.scoring === 'rally' ? 'rally scoring' : 'side-out'} to ${cfg.target}, rally ${s.rallies + 1}</span></div>
@@ -3910,7 +3917,8 @@ function renderCourt() {
       ${fresh ? '<div class="first-hint">Tap the side that wins each rally</div>' : `<div class="who"><b>${esc(serverName)}</b> serves from the ${side}</div>`}
     </div>
     ${half(1)}
-  </div>${live.toast ? `<div class="toast">${esc(live.toast)}</div>` : ''}${sheet}`;
+  </div>${live.toast ? `<div class="toast">${esc(live.toast)}</div>` : ''}`;
+  if (sheet) setSheet(sheetRoot, sheet, sheetKey, sheetDismiss); else closeSheet(sheetRoot);
   bumpTeam = null;
   // The court is rebuilt on every rally, so put focus back where it was; a sheet that has just opened takes it.
   if (sheet && !hadSheet) { const h = root.querySelector('.sheet h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
@@ -4114,8 +4122,10 @@ let toastTimer;
 function showToast(msg, inCourt = true) {
   if (inCourt && live) { announce(msg); live.toast = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (live) { live.toast = null; renderCourt(); } }, 3500); return; }
   announce(msg);
-  const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 3000);
+  const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('popover', 'manual'); el.textContent = msg;
+  document.body.appendChild(el);
+  if (el.showPopover) { try { el.showPopover(); } catch {} }
+  setTimeout(() => el.remove(), 3000);
 }
 function startGame(cfgOverride) {
   const cfg = cfgOverride || { mode: setup.mode, scoring: setup.scoring, target: +setup.target, winBy: +setup.winBy, first: setup.first, teams: [teamPlayers(0), teamPlayers(1)] };
@@ -4159,14 +4169,23 @@ function setLogScoreTarget(t) {
   syncLogTargetPill(t);
   announce(`${TEAM_NAME[t]} score set to ${target}`);
 }
+let logOpener = null;
+function closeLog() {
+  const back = logOpener;
+  logOpener = null;
+  logForm = null;
+  render();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
+}
 function openLog() {
+  logOpener = typeof document !== 'undefined' ? document.activeElement : null;
   logForm = { mode: setup.mode, target: logTarget(setup), names: [['', ''], ['', '']], score: ['', ''], when: localDateTimeValue(Date.now()), error: '' };
   renderLog();
 }
 function renderLog() {
   const root = $('#sheet2');
-  if (!logForm) { root.replaceChildren(); if (!(live && live.open)) lockBody(false); return; }
-  lockBody(true);
+  if (!root) return;
+  if (!logForm) { closeSheet(root); return; }
   const f = logForm;
   const n = f.mode === 'doubles' ? 2 : 1;
   const target = logTarget(f);
@@ -4174,7 +4193,7 @@ function renderLog() {
       ${Array.from({ length: n }, (_, i) => `<input type="text" id="log-${t}-${i}" data-log-name="${t}-${i}" list="roster-list-log" placeholder="${TEAM_NAME[t]} player ${i + 1}" value="${esc(f.names[t][i])}" autocomplete="off" aria-label="${TEAM_NAME[t]} team, player ${i + 1}">`).join('')}</div>
       <div class="stepper"><input type="number" inputmode="numeric" min="0" max="99" id="log-score-${t}" data-log-score="${t}" value="${esc(f.score[t])}" placeholder="0" aria-label="${TEAM_NAME[t]} team score">
         <div class="sb"><button type="button" data-step="${t}" data-d="-1" aria-label="Lower ${TEAM_NAME[t]} score">−</button><button type="button" data-step="${t}" data-d="1" aria-label="Raise ${TEAM_NAME[t]} score">+</button><button type="button" class="target-pill" data-log-win="${t}" aria-pressed="${String(f.score[t] ?? '').trim() === String(target)}" aria-label="Set ${TEAM_NAME[t]} score to ${target}">${target}</button></div></div></div>`;
-  root.innerHTML = `<div class="sheet-bg top" role="dialog" aria-modal="true" aria-labelledby="log-h"><form class="sheet" data-form="log" novalidate><span class="grip"></span>
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="log-h"><form class="sheet" data-form="log" novalidate><span class="grip"></span>
     <div class="sheet-head"><h2 id="log-h">${f.editId ? 'Edit result' : 'Log a result'}</h2><span style="display:flex;gap:8px;align-items:center">${f.editId ? `<button type="button" class="btn btn-ball share-pill" data-share="${esc(f.editId)}">${ICON.share}Share</button>` : ''}<button type="button" class="x" data-act="log-close" aria-label="Close">✕</button></span></div>
     <p>${f.editId ? `Fix the score, players, format or date. Ratings are recalculated from the corrected game.${club && club.hasPin && !hasOrganizer() ? ' Saving needs the organizer PIN.' : ''}` : `Add a finished game from another court. It counts toward the record and Dink Ratings${live && live.open ? ', and your live game keeps its score' : ''}.`}</p>
     <div class="seg-row" style="margin:0"><div class="field" style="margin:0"><span class="lab">Format</span>${seg('data-log-mode', [['doubles', 'Doubles'], ['singles', 'Singles']], f.mode, 'sm')}</div>
@@ -4184,12 +4203,13 @@ function renderLog() {
     <datalist id="roster-list-log">${rosterNames().map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
     <div class="field" style="margin:0"><label class="lab" for="log-when">Finished at</label><div class="when"><input type="datetime-local" id="log-when" data-log-when value="${esc(f.when)}"></div></div>
     ${f.error ? `<p class="err" role="alert">${esc(f.error)}</p>` : ''}
-    <button type="submit" class="btn btn-blue block">${f.editId ? 'Save changes' : 'Save result'}</button></form></div>`;
+    <button type="submit" class="btn btn-blue block">${f.editId ? 'Save changes' : 'Save result'}</button></form></dialog>`, f.editId ? 'edit:' + f.editId : 'log', kind => { if (kind === 'close') closeLog(); });
 }
 // Opens the log form filled in with a saved game, so its score, players, format or date can be corrected.
 function openEdit(id) {
   const g = allGames().find(x => x.id === id);
   if (!g) return;
+  logOpener = typeof document !== 'undefined' ? document.activeElement : null;
   const names = g.teams.map(t => [t[0] || '', t[1] || '']);
   logForm = { editId: id, original: g, mode: g.mode === 'singles' ? 'singles' : 'doubles', target: [11, 15, 21].includes(+g.target) ? +g.target : 11,
     names, score: [String(g.score[0]), String(g.score[1])], when: localDateTimeValue(g.endedAt), error: '' };
@@ -4215,12 +4235,12 @@ function submitLog() {
     const updated = Object.assign({}, o, { mode: f.mode, target: f.target, teams, score, winner, endedAt, startedAt: endedAt - Math.max(0, o.endedAt - o.startedAt), editedAt: Date.now() });
     // A rally log only describes the result it was scored to; a corrected score, format or target no longer matches it.
     if (o.score[0] !== score[0] || o.score[1] !== score[1] || o.mode !== f.mode || o.target !== f.target) { delete updated.rallyLog; delete updated.replay; }
-    logForm = null;
+    logForm = null; logOpener = null;
     editGame(updated);
     return;
   }
   saveGame({ id: newId(endedAt), startedAt: endedAt, endedAt, mode: f.mode, scoring: 'sideout', target: f.target, winBy: 2, teams, score, winner, rallies: 0, logged: true });
-  logForm = null;
+  logForm = null; logOpener = null;
   render();
   showToast(`Saved: ${teamLabel(teams[winner])} won ${score[winner]}–${score[1 - winner]}`, false);
 }
@@ -4349,8 +4369,8 @@ chart(m, n, names, esc, controls = true) {
 /*REPLAYCHART-END*/
 function renderReplay() {
   const root = $('#sheet7');
-  if (!replay) { root.replaceChildren(); lockBody(!!(logForm || shareSheet || (live && live.open))); return; }
-  lockBody(true);
+  if (!root) return;
+  if (!replay) { closeSheet(root); return; }
   const r = replay, g = r.g;
   const head = `<div class="sheet-head"><h2 id="rp-h">Replay</h2><button type="button" class="x" data-act="replay-close" aria-label="Close replay">✕</button></div>`;
   let body;
@@ -4368,8 +4388,8 @@ function renderReplay() {
         <button type="button" class="btn btn-ink" data-act="replay-play"></button>
         <button type="button" class="btn btn-soft" data-act="replay-next" aria-label="Next rally">Next<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`;
   }
-  root.innerHTML = `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rp-h"><span class="grip"></span>${head}
-    <p class="rp-title">${esc(teamLabel(g.teams[0]))} vs ${esc(teamLabel(g.teams[1]))}, ${Number(g.score[0])}–${Number(g.score[1])}</p>${body}</div></div>`;
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="rp-h"><div class="sheet"><span class="grip"></span>${head}
+    <p class="rp-title">${esc(teamLabel(g.teams[0]))} vs ${esc(teamLabel(g.teams[1]))}, ${Number(g.score[0])}–${Number(g.score[1])}</p>${body}</div></dialog>`, 'replay:' + g.id + ':' + r.status, kind => { if (kind === 'close') closeReplay(); });
   if (r.status === 'ready') updateReplay();
   const first = root.querySelector('[data-act="replay-play"]') || root.querySelector('.x');
   if (first) first.focus();
@@ -4873,7 +4893,9 @@ function canShareFiles() {
   }
   return shareFilesOK;
 }
+let shareOpener = null;
 function openShare(g, pending) {
+  shareOpener = typeof document !== 'undefined' ? document.activeElement : null;
   let theme = store.get('pb.shareTheme', 'night');
   if (theme !== 'day') theme = 'night';
   shareSheet = { kind: 'game', title: 'Share result', alt: 'The result card that will be shared', filename: 'dink-score-result.png', data: shareCardData(g, pending), theme, url: null, file: null, token: 0, gameId: pending || !club || pickup ? null : g.id, link: null };
@@ -4881,6 +4903,7 @@ function openShare(g, pending) {
   updateSharePreview();
 }
 function openRecapShare(data) {
+  shareOpener = typeof document !== 'undefined' ? document.activeElement : null;
   let theme = store.get('pb.shareTheme', 'night');
   if (theme !== 'day') theme = 'night';
   shareSheet = { kind: 'recap', title: `Share ${data.year} recap`, alt: `The ${data.year} year-in-review card that will be shared`, filename: `dink-score-${data.year}-recap.png`, data, theme, url: null, file: null, token: 0, gameId: null, link: null };
@@ -4888,22 +4911,24 @@ function openRecapShare(data) {
   updateSharePreview();
 }
 function closeShare() {
+  const back = shareOpener; shareOpener = null;
   if (shareSheet && shareSheet.url) URL.revokeObjectURL(shareSheet.url);
   shareSheet = null;
   renderShare();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
 }
 function renderShare() {
   const root = $('#sheet5');
-  if (!shareSheet) { root.replaceChildren(); lockBody(!!(logForm || (live && live.open))); return; }
-  lockBody(true);
+  if (!root) return;
+  if (!shareSheet) { closeSheet(root); return; }
   const share = canShareFiles();
-  root.innerHTML = `<div class="sheet-bg share"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-h"><span class="grip"></span>
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="share-h"><div class="sheet"><span class="grip"></span>
     <div class="sheet-head"><h2 id="share-h">${esc(shareSheet.title || 'Share result')}</h2><button type="button" class="x" data-act="share-close" aria-label="Close">✕</button></div>
     <div class="share-prev busy"><img alt="${esc(shareSheet.alt || 'The result card that will be shared')}"></div>
     ${seg('data-share-theme', [['night', 'Night'], ['day', 'Day']], shareSheet.theme)}
     <div class="btns">${share ? `<button type="button" class="btn btn-ball block" data-act="share-go" disabled>Share…</button>` : ''}
       <button type="button" class="btn ${share ? 'btn-soft' : 'btn-ball'} block" data-act="share-save" disabled>Save image</button></div>
-    <div id="share-link">${shareLinkHTML()}</div></div></div>`;
+    <div id="share-link">${shareLinkHTML()}</div></div></dialog>`, 'share:' + shareSheet.kind, kind => { if (kind === 'close') closeShare(); });
 }
 function setShareTheme(theme) {
   if (!shareSheet || (theme !== 'night' && theme !== 'day') || theme === shareSheet.theme) return;
@@ -7055,7 +7080,7 @@ function recapViewHTML(name, year, rated) {
       <div class="field" style="margin:0"><span class="lab">Highlights</span><div class="rivals">${fpHTML}${rvHTML}</div></div>
       <button type="button" class="btn btn-ink block recap-share-btn" data-act="recap-share">${ICON.share}Share ${r.year} recap image</button>`;
   }
-  return `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pf-h"><span class="grip"></span>
+  return `<dialog class="sheet-dlg" closedby="any" aria-labelledby="pf-h"><div class="sheet"><span class="grip"></span>
     <div class="pf-head">
       <button type="button" class="x" data-act="recap-back" aria-label="Back to profile">${ICON.back}</button>
       <h2 id="pf-h" tabindex="-1">${r.year} in review</h2>
@@ -7064,7 +7089,7 @@ function recapViewHTML(name, year, rated) {
     <div class="recap-sub"><span class="avatar-mini"${typeof Rewards !== 'undefined' ? Rewards.frameAttr(r.name) : ''}>${avatarInner(r.name)}</span><span><b>${esc(r.name)}${youTag(r.name)}</b><small>${esc(recapFormatLabel(r))}</small></span></div>
     ${yearNav}
     ${content}
-  </div></div>`;
+  </div></dialog>`;
 }
 
 // Privacy-safe payload for the canvas share card (no club codes, tokens, or private identifiers).
@@ -7201,11 +7226,12 @@ document.addEventListener('keydown', e => {
 });
 function renderProfile() {
   const root = $('#sheet4');
-  if (!profile) { duprEdit = null; root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!root) return;
+  if (!profile) { duprEdit = null; closeSheet(root); return; }
   const rated = ratedGames();
   if (profile.recap) {
     chartGeo = null;
-    setSheet(root, recapViewHTML(profile.name, profile.recap, rated), profile.name + '|recap|' + profile.recap);
+    setSheet(root, recapViewHTML(profile.name, profile.recap, rated), profile.name + '|recap|' + profile.recap, kind => { if (kind === 'close') closeProfile(); });
     return;
   }
   const pr = playerProfile(profile.name, profile.mode, rated);
@@ -7242,12 +7268,12 @@ function renderProfile() {
     ${seg('data-pmode', [['doubles', 'Doubles'], ['singles', 'Singles']], profile.mode, 'sm')}
     ${body}
     ${club && games ? achievementsHTML(pr.name) : ''}`;
-  const changed = setSheet(root, `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pf-h"><span class="grip"></span>
+  const changed = setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="pf-h"><div class="sheet"><span class="grip"></span>
     <div class="pf-head"><span class="av"${typeof Rewards !== 'undefined' ? Rewards.frameAttr(pr.name) : ''}>${avatarInner(pr.name)}</span><h2 id="pf-h" tabindex="-1">${typeof Rewards !== 'undefined' ? Rewards.nameHTML(pr.name) : esc(pr.name)}${typeof Rewards !== 'undefined' ? Rewards.paddleBadgeHTML(pr.name) : ''}${typeof Rewards !== 'undefined' ? Rewards.petBadgeHTML(pr.name) : ''}${typeof Rewards !== 'undefined' ? Rewards.levelChipHTML(pr.name) : ''}${youTag(pr.name)}${typeof Rewards !== 'undefined' ? Rewards.chipHTML(pr.name) : ''}${typeof Rewards !== 'undefined' ? Rewards.titleHTML(pr.name) : ''}</h2><button type="button" class="x" data-act="profile-close" aria-label="Close">✕</button></div>
     ${club && isMe(pr.name) ? '<button class="link" data-act="av-open" style="align-self:flex-start">Change your picture</button>' : ''}
     ${club && !isMe(pr.name) && avatarOf(pr.name) && (club.hasPin ? hasOrganizer() : isCreator()) ? `<button class="link armed" data-clear-avatar="${esc(pr.name)}" style="align-self:flex-start">Remove this picture (organizer)</button>` : ''}
     ${tabs}
-    <div class="pf-panel"${tabs ? ` role="tabpanel" id="pf-panel" aria-labelledby="pf-tab-${tab}" tabindex="0"` : ''}>${panel}</div></div></div>`, profile.name + '|' + profile.mode + '|' + tab);
+    <div class="pf-panel"${tabs ? ` role="tabpanel" id="pf-panel" aria-labelledby="pf-tab-${tab}" tabindex="0"` : ''}>${panel}</div></div></dialog>`, profile.name + '|' + profile.mode + '|' + tab, kind => { if (kind === 'close') closeProfile(); });
   if (changed) wireChart();
 }
 /*MODULE-START:rating-explain*/
@@ -7278,7 +7304,7 @@ function closeRatingExplain() {
 function renderRatingExplain() {
   const root = $('#sheet8');
   if (!root) return;
-  if (!ratingExplain) { root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!ratingExplain) { closeSheet(root); return; }
   const { name, mode, scope } = ratingExplain;
   const ex = DR.explain(explainGamesFor(scope), mode, name);
   const modeLabel = mode === 'singles' ? 'Singles' : 'Doubles';
@@ -7309,7 +7335,7 @@ function renderRatingExplain() {
       <div class="exp-why"><p>${esc(t.reason)}</p>${t.notes.map(n => `<p class="exp-note">${esc(n)}</p>`).join('')}</div>
       <div class="btns">${showProfileBtn ? `<button type="button" class="btn btn-soft" data-act="explain-profile">Open ${esc(ex.player)}’s profile</button>` : ''}<button type="button" class="btn btn-ink" data-act="explain-close">Done</button></div>`;
   }
-  setSheet(root, `<div class="sheet-bg explain"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="exp-h"><span class="grip"></span>${inner}</div></div>`, name + '|' + mode + '|' + scope);
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="exp-h"><div class="sheet"><span class="grip"></span>${inner}</div></dialog>`, name + '|' + mode + '|' + scope, kind => { if (kind === 'close') closeRatingExplain(); });
 }
 /*MODULE-END:rating-explain*/
 
@@ -7586,7 +7612,7 @@ function closeSettings() {
 function renderSettings() {
   const root = $('#sheet9');
   if (!root) return;
-  if (!settingsOpen) { root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!settingsOpen) { closeSheet(root); return; }
   const prefersDark = !!(darkMQ && darkMQ.matches);
   const themeNote = display.outdoor
     ? 'Sunlight contrast is on, so the app stays bright white until you turn it off.'
@@ -7596,7 +7622,7 @@ function renderSettings() {
   const soundNote = celebration.on
     ? (celebration.muted ? 'Chime is muted. Confetti still shows unless reduced motion is on.' : 'Plays a brief chime when a live game ends.')
     : 'Turn Win celebration on to use sound.';
-  setSheet(root, `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-h"><span class="grip"></span>
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="settings-h"><div class="sheet"><span class="grip"></span>
     <div class="sheet-head"><h2 id="settings-h" tabindex="-1">Display and sound</h2><button type="button" class="x" data-act="settings-close" aria-label="Close">✕</button></div>
     <div class="field" style="margin:0"><span class="lab" id="set-app-l">Appearance</span>
       ${seg('data-theme-pick', [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']], display.theme).replace('role="group"', 'role="group" aria-labelledby="set-app-l"')}
@@ -7617,7 +7643,7 @@ function renderSettings() {
       ${seg('data-celebration-sound', [['0', 'Sound on'], ['1', 'Muted']], String(celebration.muted)).replace('role="group"', 'role="group" aria-labelledby="disp-s"').replaceAll('<button type="button"', celebration.on ? '<button type="button"' : '<button type="button" disabled')}
       <p class="note">${soundNote}</p></div>
     <p class="note">Saved on this device only. Nothing is sent to the club.</p>
-    <div class="btns"><button type="button" class="btn btn-soft" data-act="settings-close">Done</button></div></div></div>`, 'settings');
+    <div class="btns"><button type="button" class="btn btn-soft" data-act="settings-close">Done</button></div></div></dialog>`, 'settings', kind => { if (kind === 'close') closeSettings(); });
 }
 /*MODULE-END:settings-sheet*/
 
@@ -7916,35 +7942,42 @@ function tourSheetOpen() {
     || (typeof evScreen !== 'undefined' && evScreen)
     || (typeof lgScreen !== 'undefined' && lgScreen));
 }
+let tourFrom = null;
 function renderTour() {
   const root = $('#tour');
+  if (!root) return;
   if (tourStep === null && newsOpen && !(live && live.open) && !tourSheetOpen()) {
-    if (root.querySelector('.news')) return;
+    if (root.querySelector && root.querySelector('.news')) return;
     newsFrom = document.activeElement;
-    root.innerHTML = `<div class="tour-bg"><div class="tour news" role="dialog" aria-modal="true" aria-labelledby="news-h">
+    setSheet(root, `<dialog class="tour-dlg" closedby="any" aria-labelledby="news-h"><div class="tour news">
       <div class="tour-body"><span class="count">New in Dink Score</span><h2 id="news-h">${NEWS.title}</h2>
         <div class="news-list">${newsItems().map(([icon, t, body]) => `<div class="news-item"><span class="news-ic" aria-hidden="true">${icon}</span><div><b>${t}</b><p>${body}</p></div></div>`).join('')}</div></div>
       <div class="tour-foot"><button class="btn btn-ball" data-news="done" id="news-ok" style="flex:1">Got it</button></div>
-    </div></div>`;
+    </div></dialog>`, 'news', kind => { if (kind === 'close') closeNews(); });
     const btn = $('#news-ok'); if (btn) { try { btn.focus({ preventScroll: true }); } catch {} }
     announce(`${NEWS.title}. ${newsItems().length} updates. Press Got it to close.`);
     return;
   }
-  if (tourStep === null) { root.replaceChildren(); return; }
+  if (tourStep === null) { closeSheet(root); return; }
   const steps = tourSteps();
   tourStep = Math.max(0, Math.min(tourStep, steps.length - 1));
   const s = steps[tourStep];
   const last = tourStep === steps.length - 1;
-  root.innerHTML = `<div class="tour-bg"><div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-h">
+  if (!(root.querySelector && root.querySelector('.tour:not(.news)'))) tourFrom = document.activeElement;
+  setSheet(root, `<dialog class="tour-dlg" closedby="any" aria-labelledby="tour-h"><div class="tour">
     <div class="tour-art">${last ? '' : '<button class="tour-skip" data-tour="done">Skip</button>'}${s.art}</div>
     <div class="tour-body"><span class="count">Step ${tourStep + 1} of ${steps.length}</span><h2 id="tour-h">${s.title}</h2>${s.body}</div>
     <div class="tour-foot"><div class="dots" aria-hidden="true">${steps.map((_, i) => `<i class="${i === tourStep ? 'on' : ''}"></i>`).join('')}</div>
       ${tourStep > 0 ? '<button class="btn btn-soft" data-tour="back">Back</button>' : ''}
       <button class="btn ${last ? 'btn-ball' : 'btn-ink'}" data-tour="${last ? 'done' : 'next'}" id="tour-next">${last ? 'Start playing' : 'Next'}</button></div>
-  </div></div>`;
+  </div></dialog>`, 'tour:' + tourStep, kind => { if (kind === 'close') closeTour(); });
   const btn = $('#tour-next'); if (btn) { try { btn.focus({ preventScroll: true }); } catch {} }
 }
-function closeTour() { tourStep = null; store.set('pb.tutorialSeen', true); renderTour(); }
+function closeTour() {
+  const back = tourFrom; tourFrom = null;
+  tourStep = null; store.set('pb.tutorialSeen', true); renderTour();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
+}
 let tourTouchX = null;
 document.addEventListener('touchstart', e => { if (tourStep !== null && e.target.closest && e.target.closest('.tour')) tourTouchX = e.touches[0].clientX; }, { passive: true });
 document.addEventListener('touchend', e => {
@@ -8085,26 +8118,24 @@ const evTyping = () => { const a = document.activeElement; return !!(a && /^(INP
 function renderEvents(force) {
   const root = $('#events');
   if (!root) return;
-  const open = !!(evScreen && club);
-  for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = open; } // the page behind is out of reach while the screen is open
-  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } return; }
+  const open = !!(evScreen && club && !(live && live.open));
+  if (!open) { closeSheet(root); return; }
   if (!force && evTyping()) { evPending = true; return; }
   evPending = false;
   const html = evHTML();
-  if (root._html === html) return;
-  const old = root.querySelector('.ev-screen');
   const key = evScreen.view + ':' + (evScreen.id || '');
-  const y = old && root._key === key ? old.scrollTop : 0;
+  const had = !!root.querySelector('.ev-screen');
   const sx = root._key === key ? [...root.querySelectorAll('.bk-scroll')].map(e => e.scrollLeft) : [];
   const fa = document.activeElement, pickId = fa && fa.dataset && fa.dataset.ev === 'pick' && root.contains(fa) ? fa.dataset.m : null;
-  root.innerHTML = html; root._html = html; root._key = key;
-  const sc = root.querySelector('.ev-screen');
-  if (sc && y) sc.scrollTop = y;
+  if (!setSheet(root, html, key, kind => {
+    if (kind === 'cancel') { evAct('back', {}); if (evScreen) return false; }
+    else if (kind === 'close' && evScreen) { evAct('back', {}); if (evScreen) renderEvents(true); }
+  })) return;
   BK.fitAll(root);
   if (evScreen.view === 'new') evImpRefresh(); // fills in the messages next to the import preview's rows
   root.querySelectorAll('.bk-scroll').forEach((e, i) => { if (sx[i]) e.scrollLeft = sx[i]; });
   if (pickId) { const b = root.querySelector(`[data-ev="pick"][data-m="${CSS.escape(pickId)}"]`); if (b) b.focus({ preventScroll: true }); }
-  if (!old || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
+  if (!had || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
 }
 BK.watchLogos();
 // The scroller (body) keeps a stable gutter, so the fixed tab bar is inset by its width to share the column's center.
@@ -8129,8 +8160,8 @@ function evHTML() {
   const s = evScreen;
   const body = s.view === 'new' ? evNewHTML(s) : s.view === 'detail' ? evDetailHTML(s) : s.view === 'bracket' ? evBracketHTML(s) : evListHTML(s);
   const title = s.view === 'new' ? 'New event' : s.view === 'detail' || s.view === 'bracket' ? (s.event ? s.event.name : 'Event') : 'Events';
-  return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="ev-h"><div class="ev-wrap${s.view === 'bracket' ? ' wide' : ''}">
-    <div class="ev-top"><button class="ev-back" data-ev="back" aria-label="${s.view === 'list' ? 'Close events' : s.view === 'bracket' ? 'Back to the event' : 'Back to events'}">${ICON.back}</button><h2 id="ev-h">${esc(title)}</h2></div>${body}</div></div>`;
+  return `<dialog class="ev-screen" closedby="any" aria-labelledby="ev-h"><div class="ev-wrap${s.view === 'bracket' ? ' wide' : ''}">
+    <div class="ev-top"><button class="ev-back" data-ev="back" aria-label="${s.view === 'list' ? 'Close events' : s.view === 'bracket' ? 'Back to the event' : 'Back to events'}">${ICON.back}</button><h2 id="ev-h">${esc(title)}</h2></div>${body}</div></dialog>`;
 }
 function evListHTML(s) {
   const org = canOrganize();
@@ -8877,19 +8908,17 @@ const lgTyping = () => { const a = document.activeElement; return !!(a && /^(INP
 function renderLeagues(force) {
   const root = $('#leagues');
   if (!root) return;
-  const open = !!(lgScreen && club);
-  const ev = $('#events'); if (ev) ev.inert = open; // the events screen behind is out of reach while this one is open
-  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el && !evScreen) el.inert = false; } return; }
-  for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = true; }
+  const open = !!(lgScreen && club && !(live && live.open));
+  if (!open) { closeSheet(root); return; }
   if (!force && lgTyping()) return;
   const html = lgHTML();
-  if (root._html === html) return;
-  const old = root.querySelector('.ev-screen'), key = lgScreen.view + ':' + (lgScreen.id || '');
-  const y = old && root._key === key ? old.scrollTop : 0;
-  root.innerHTML = html; root._html = html; root._key = key;
-  const sc = root.querySelector('.ev-screen');
-  if (sc && y) sc.scrollTop = y;
-  if (!old || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
+  const key = lgScreen.view + ':' + (lgScreen.id || '');
+  const had = !!root.querySelector('.ev-screen');
+  if (!setSheet(root, html, key, kind => {
+    if (kind === 'cancel') { lgAct('back', {}); if (lgScreen) return false; }
+    else if (kind === 'close' && lgScreen) { lgAct('back', {}); if (lgScreen) renderLeagues(true); }
+  })) return;
+  if (!had || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
 }
 setInterval(() => { if (lgScreen && lgScreen.view === 'detail' && !document.hidden && !lgScreen.busy && club) lgLoad(lgScreen.id, true); }, 8000);
 
@@ -8898,8 +8927,8 @@ function lgHTML() {
   const where = s.view === 'detail' && L && !s.loading ? locDetailHTML('league-set', L.locationId, canOrganize(), L.place) : '';
   const body = where + (s.view === 'new' ? lgNewHTML(s) : s.view === 'detail' ? (s.loading || !L ? `${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : skel(3)}` : L.kind === 'ladder' ? lgLadderHTML(s, L) : lgLeagueHTML(s, L)) : lgListHTML(s));
   const title = s.view === 'new' ? 'New league or ladder' : s.view === 'detail' ? (L ? L.name : 'League') : 'Leagues and ladders';
-  return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="lg-h"><div class="ev-wrap">
-    <div class="ev-top"><button class="ev-back" data-lg="back" aria-label="${s.view === 'list' ? 'Close leagues and ladders' : s.fromTab ? 'Back to Events' : 'Back to leagues and ladders'}">${ICON.back}</button><h2 id="lg-h">${esc(title)}</h2></div>${body}</div></div>`;
+  return `<dialog class="ev-screen" closedby="any" aria-labelledby="lg-h"><div class="ev-wrap">
+    <div class="ev-top"><button class="ev-back" data-lg="back" aria-label="${s.view === 'list' ? 'Close leagues and ladders' : s.fromTab ? 'Back to Events' : 'Back to leagues and ladders'}">${ICON.back}</button><h2 id="lg-h">${esc(title)}</h2></div>${body}</div></dialog>`;
 }
 const lgProgress = e => e.kind === 'ladder' ? `${e.results} result${e.results === 1 ? '' : 's'} this season${e.top ? ` · top: ${lgName(e.top)}` : ''}`
   : e.status === 'done' ? `Season finished${e.champions && e.champions[0] ? ` · ${e.champions.map(c => c ? lgName(c) : '').filter(Boolean).join(', ')}` : ''}` : `${e.played} of ${e.matches} matches played`;
@@ -9302,13 +9331,6 @@ document.addEventListener('click', e => {
       }
       return;
     }
-    if (ratingExplain && e.target.closest && e.target.closest('#sheet8') && e.target.classList.contains('sheet-bg')) { closeRatingExplain(); return; }
-    if (settingsOpen && e.target.closest && e.target.closest('#sheet9') && e.target.classList.contains('sheet-bg')) { closeSettings(); return; }
-    if (inboxOpen && e.target.closest && e.target.closest('#sheet11') && e.target.classList.contains('sheet-bg')) { closeInbox(); return; }
-    if (shareSheet && e.target.closest && e.target.closest('#sheet5') && e.target.classList.contains('sheet-bg')) { closeShare(); return; }
-    if (profile && e.target.closest && e.target.closest('#sheet4') && e.target.classList.contains('sheet-bg')) { closeProfile(); return; }
-    if (logForm && e.target.classList && e.target.classList.contains('sheet-bg') && e.target.classList.contains('top')) { logForm = null; render(); }
-    if (newGameOpen && e.target.closest && e.target.closest('#sheet10') && e.target.classList.contains('sheet-bg')) { closeNewGame(); return; }
     return;
   }
   const ds = el.dataset;
@@ -9488,7 +9510,7 @@ document.addEventListener('click', e => {
   if (ds.act && ds.act.startsWith('club-')) {
     const a = ds.act;
     if (a === 'club-open') { saveAfterJoin = null; pickupSaveAfter = false; youHome = false; clubSheet = { view: 'club' }; renderClub(); const hd = $('#club-h'); if (hd) hd.focus({ preventScroll: true }); return; }
-    if (a === 'club-close') { saveAfterJoin = null; pickupSaveAfter = false; clubSheet = null; if (renderPending) safeRender(); }
+    if (a === 'club-close') { closeClub(); return; }
     if (a === 'club-join-invite') { const code = clubSheet.joinCode; clubSheet = { view: 'club', joinCode: code }; renderClub(); clubJoinByCode(code); return; }
     if (a === 'club-upload') { uploadLocalGames(); return; }
     if (a === 'club-add') { if (gameInProgress()) { clubSheet.msg = 'Finish or end the game in progress before adding a club.'; renderClub(); return; } clubSheet = { view: 'add' }; }
@@ -9612,7 +9634,7 @@ document.addEventListener('click', e => {
   if (act === 'inbox-pick-name') { closeInbox(); clubSheet = { view: 'whoami' }; renderClub(); return; }
   if (!act) return;
   if (act === 'log-open') { openLog(); return; }
-  if (act === 'log-close') { logForm = null; render(); return; }
+  if (act === 'log-close') { closeLog(); return; }
   if (act === 'new-open') { newGameOpen = true; render(); return; }
   if (act === 'new-close') { closeNewGame(); return; }
   if (act === 'add-open') { addingPlayer = true; render(); const i = $('#new-player'); if (i) i.focus(); return; }
@@ -9736,35 +9758,21 @@ document.addEventListener('submit', e => {
   const add = $('[data-act="add-open"]'); if (add) add.focus({ preventScroll: true });
 });
 document.addEventListener('keydown', e => {
-  if (tourStep === null && newsOpen && $('#tour .news')) {
-    if (e.key === 'Escape') closeNews();
-    else if (e.key === 'Tab') { e.preventDefault(); const b = $('#news-ok'); if (b) b.focus(); } // one button: keep focus inside the sheet
-    return;
-  }
   if (tourStep !== null) {
-    if (e.key === 'Escape') closeTour();
-    else if (e.key === 'ArrowRight' && tourStep < tourSteps().length - 1) { tourStep++; renderTour(); }
+    if (e.key === 'ArrowRight' && tourStep < tourSteps().length - 1) { tourStep++; renderTour(); }
     else if (e.key === 'ArrowLeft' && tourStep > 0) { tourStep--; renderTour(); }
     return;
   }
-  if (replay) { // the replay sheet is on top: Escape closes it, the arrows step it (the slider already handles its own)
-    if (e.key === 'Escape') closeReplay();
-    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target.matches && e.target.matches('input'))) { e.preventDefault(); replayGo(replay.i + (e.key === 'ArrowRight' ? 1 : -1)); }
+  if (replay) { // arrows step the replay (the slider already handles its own; native <dialog> handles Escape)
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target.matches && e.target.matches('input'))) { e.preventDefault(); replayGo(replay.i + (e.key === 'ArrowRight' ? 1 : -1)); }
     return;
   }
-  if (e.key === 'Escape' && ratingExplain) { closeRatingExplain(); return; }
-  if (e.key === 'Escape' && inboxOpen) { closeInbox(); return; }
-  if (e.key === 'Escape' && settingsOpen) { closeSettings(); return; }
-  if (e.key === 'Escape' && shareSheet) { closeShare(); return; }
-  if (e.key === 'Escape' && profile) { closeProfile(); return; }
-  if (e.key === 'Escape' && clubSheet) { clubSheet = null; renderClub(); if (renderPending) safeRender(); return; }
-  if (e.key === 'Escape' && logForm) { logForm = null; render(); return; }
-  if (e.key === 'Escape' && newGameOpen) {
-    if (addingPlayer) { addingPlayer = false; render(); const b = $('[data-act="add-open"]'); if (b) b.focus({ preventScroll: true }); } else closeNewGame();
+  if (e.key === 'Escape' && newGameOpen && addingPlayer) {
+    e.preventDefault();
+    addingPlayer = false; render(); const b = $('[data-act="add-open"]'); if (b) b.focus({ preventScroll: true });
     return;
   }
-  if (e.key === 'Escape' && evScreen && !(live && live.open)) { evAct('back', {}); return; }
-  if (!live || !live.open || live.state.winner !== null || live.confirmEnd || logForm || clubSheet || profile || ratingExplain || settingsOpen) return;
+  if (!live || !live.open || live.state.winner !== null || live.confirmEnd || logForm || clubSheet || profile || ratingExplain || settingsOpen || inboxOpen || shareSheet || newGameOpen || dssoUI || newsOpen) return;
   if (e.target.matches && e.target.matches('input')) return;
   if (e.key === '1' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); document.querySelector('[data-rally="0"]').click(); }
   if (e.key === '2' || e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); document.querySelector('[data-rally="1"]').click(); }
@@ -9849,10 +9857,11 @@ const dssoTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().time
 const dssoPost = body => api('dupr', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body)) });
 function dssoSetPlayer(name, snap) { const c = dsso.cfg; if (c && c.players) { if (snap) c.players[name.toLowerCase()] = snap; else delete c.players[name.toLowerCase()]; } }
 
+let dssoOpener = null;
 function renderDsso() {
   const root = $('#sheet6'); if (!root) return;
   const u = dssoUI, c = dssoCfg();
-  if (!u || !c) { root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!u || !c) { closeSheet(root); return; }
   let inner;
   if (u.view === 'connect') {
     inner = `<div class="sheet-head"><h2 id="dsso-h">Connect ${esc(u.name)} to DUPR</h2><button type="button" class="x" data-dsso="close" aria-label="Close">✕</button></div>
@@ -9882,9 +9891,13 @@ function renderDsso() {
         ${ready.length || failed.length ? `<label class="dsso-check"><input type="checkbox" data-dsso-ok ${u.ok ? 'checked' : ''}><span>I checked these scores and players. Send ${ready.length} match${ready.length === 1 ? '' : 'es'} to DUPR.</span></label>
           <div class="ev-actions"><button class="btn btn-ink ev-small" data-dsso="send" ${u.ok && ready.length && !u.busy && !r.paused ? '' : 'disabled'}>${u.busy ? 'Sending…' : `Send ${ready.length} to DUPR`}</button>${failed.length ? `<button class="btn btn-soft ev-small" data-dsso="retry" ${u.ok && !u.busy && !r.paused ? '' : 'disabled'}>Try the ${failed.length} refused again</button>` : ''}</div>` : ''}`}`;
   }
-  setSheet(root, `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dsso-h"><span class="grip"></span>${inner}</div></div>`, u.view + (u.event ? u.event.id : u.name));
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="dsso-h"><div class="sheet"><span class="grip"></span>${inner}</div></dialog>`, u.view + (u.event ? u.event.id : u.name), kind => { if (kind === 'close') dssoClose(); });
 }
-function dssoClose() { dssoUI = null; renderDsso(); }
+function dssoClose() {
+  const back = dssoOpener; dssoOpener = null;
+  dssoUI = null; renderDsso();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
+}
 async function dssoLink(userToken) {
   const u = dssoUI; if (!u || u.busy) return;
   u.busy = true; u.error = ''; renderDsso();
@@ -9927,8 +9940,8 @@ document.addEventListener('click', async e => {
   if (!b || !dssoCfg()) return;
   const a = b.dataset.dsso, name = b.dataset.name;
   if (a === 'close') dssoClose();
-  else if (a === 'connect') { dssoUI = { view: 'connect', name }; renderDsso(); }
-  else if (a === 'review-open') { dssoUI = { view: 'review', event: { id: b.dataset.id, name: evScreen && evScreen.event ? evScreen.event.name : 'Event' }, review: null, round: '', ok: false }; renderDsso(); dssoReview(); }
+  else if (a === 'connect') { dssoOpener = b; dssoUI = { view: 'connect', name }; renderDsso(); }
+  else if (a === 'review-open') { dssoOpener = b; dssoUI = { view: 'review', event: { id: b.dataset.id, name: evScreen && evScreen.event ? evScreen.event.name : 'Event' }, review: null, round: '', ok: false }; renderDsso(); dssoReview(); }
   else if (a === 'send') dssoSend(false);
   else if (a === 'retry') dssoSend(true);
   else if (a === 'refresh') {
@@ -9949,7 +9962,6 @@ document.addEventListener('change', e => {
   if (t.matches && t.matches('[data-dsso-round]')) { dssoUI.round = t.value; dssoUI.ok = false; renderDsso(); }
   if (t.matches && t.matches('[data-dsso-ok]')) { dssoUI.ok = t.checked; renderDsso(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && dssoUI) { e.stopImmediatePropagation(); dssoClose(); } }, true);
 /*MODULE-END:dupr-link*/
 
 /*MODULE-START:boot*/

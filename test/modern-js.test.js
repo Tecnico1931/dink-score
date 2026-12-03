@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { iife, module as appModule } from './helpers/app.js';
+import { iife, module as appModule, section } from './helpers/app.js';
 import { compute as computeRatings } from '../rating-engine.js';
 import { teamKey } from '../api/_events.js';
 import { teamId } from '../api/_schedule.js';
@@ -29,11 +29,12 @@ test('no legacy innerHTML empty-string clearing remains in app sources', () => {
 test('closing sheets invokes replaceChildren() rather than innerHTML clearing', () => {
   let cleared = 0;
   const sheet2 = { innerHTML: '<div>open</div>', replaceChildren() { cleared++; this.innerHTML = ''; } };
+  const { setSheet, closeSheet } = new Function(`${section('DIALOG')}\nreturn { setSheet, closeSheet };`)();
   const runLog = new Function(
-    '$', 'esc', 'seg', 'lockBody', 'TEAM_COLOR', 'TEAM_NAME', 'ICON', 'rosterNames', 'chipsHTML', 'announce', 'setup', 'live', 'club', 'pickup', 'hasOrganizer', 'logForm',
+    '$', 'esc', 'seg', 'setSheet', 'closeSheet', 'TEAM_COLOR', 'TEAM_NAME', 'ICON', 'rosterNames', 'chipsHTML', 'announce', 'setup', 'live', 'club', 'pickup', 'hasOrganizer', 'logForm',
     `${appModule('log-result')}\nreturn { renderLog };`
   );
-  const { renderLog } = runLog($ => ($ === '#sheet2' ? sheet2 : null), String, () => '', () => {}, [], [], {}, () => [], () => '', () => {}, { mode: 'doubles', target: 11 }, null, null, null, () => false, null);
+  const { renderLog } = runLog($ => ($ === '#sheet2' ? sheet2 : null), String, () => '', setSheet, closeSheet, [], [], {}, () => [], () => '', () => {}, { mode: 'doubles', target: 11 }, null, null, null, () => false, null);
   renderLog();
   assert.equal(cleared, 1);
   assert.equal(sheet2.innerHTML, '');

@@ -126,26 +126,24 @@ const evTyping = () => { const a = document.activeElement; return !!(a && /^(INP
 function renderEvents(force) {
   const root = $('#events');
   if (!root) return;
-  const open = !!(evScreen && club);
-  for (const sel of ['#app', '#tabs']) { const el = $(sel); if (el) el.inert = open; } // the page behind is out of reach while the screen is open
-  if (!open) { if (root._html) { root.replaceChildren(); root._html = ''; } return; }
+  const open = !!(evScreen && club && !(live && live.open));
+  if (!open) { closeSheet(root); return; }
   if (!force && evTyping()) { evPending = true; return; }
   evPending = false;
   const html = evHTML();
-  if (root._html === html) return;
-  const old = root.querySelector('.ev-screen');
   const key = evScreen.view + ':' + (evScreen.id || '');
-  const y = old && root._key === key ? old.scrollTop : 0;
+  const had = !!root.querySelector('.ev-screen');
   const sx = root._key === key ? [...root.querySelectorAll('.bk-scroll')].map(e => e.scrollLeft) : [];
   const fa = document.activeElement, pickId = fa && fa.dataset && fa.dataset.ev === 'pick' && root.contains(fa) ? fa.dataset.m : null;
-  root.innerHTML = html; root._html = html; root._key = key;
-  const sc = root.querySelector('.ev-screen');
-  if (sc && y) sc.scrollTop = y;
+  if (!setSheet(root, html, key, kind => {
+    if (kind === 'cancel') { evAct('back', {}); if (evScreen) return false; }
+    else if (kind === 'close' && evScreen) { evAct('back', {}); if (evScreen) renderEvents(true); }
+  })) return;
   BK.fitAll(root);
   if (evScreen.view === 'new') evImpRefresh(); // fills in the messages next to the import preview's rows
   root.querySelectorAll('.bk-scroll').forEach((e, i) => { if (sx[i]) e.scrollLeft = sx[i]; });
   if (pickId) { const b = root.querySelector(`[data-ev="pick"][data-m="${CSS.escape(pickId)}"]`); if (b) b.focus({ preventScroll: true }); }
-  if (!old || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
+  if (!had || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
 }
 BK.watchLogos();
 // The scroller (body) keeps a stable gutter, so the fixed tab bar is inset by its width to share the column's center.
@@ -170,8 +168,8 @@ function evHTML() {
   const s = evScreen;
   const body = s.view === 'new' ? evNewHTML(s) : s.view === 'detail' ? evDetailHTML(s) : s.view === 'bracket' ? evBracketHTML(s) : evListHTML(s);
   const title = s.view === 'new' ? 'New event' : s.view === 'detail' || s.view === 'bracket' ? (s.event ? s.event.name : 'Event') : 'Events';
-  return `<div class="ev-screen" role="dialog" aria-modal="true" aria-labelledby="ev-h"><div class="ev-wrap${s.view === 'bracket' ? ' wide' : ''}">
-    <div class="ev-top"><button class="ev-back" data-ev="back" aria-label="${s.view === 'list' ? 'Close events' : s.view === 'bracket' ? 'Back to the event' : 'Back to events'}">${ICON.back}</button><h2 id="ev-h">${esc(title)}</h2></div>${body}</div></div>`;
+  return `<dialog class="ev-screen" closedby="any" aria-labelledby="ev-h"><div class="ev-wrap${s.view === 'bracket' ? ' wide' : ''}">
+    <div class="ev-top"><button class="ev-back" data-ev="back" aria-label="${s.view === 'list' ? 'Close events' : s.view === 'bracket' ? 'Back to the event' : 'Back to events'}">${ICON.back}</button><h2 id="ev-h">${esc(title)}</h2></div>${body}</div></dialog>`;
 }
 function evListHTML(s) {
   const org = canOrganize();

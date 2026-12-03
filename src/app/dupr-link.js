@@ -75,10 +75,11 @@ const dssoTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().time
 const dssoPost = body => api('dupr', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body)) });
 function dssoSetPlayer(name, snap) { const c = dsso.cfg; if (c && c.players) { if (snap) c.players[name.toLowerCase()] = snap; else delete c.players[name.toLowerCase()]; } }
 
+let dssoOpener = null;
 function renderDsso() {
   const root = $('#sheet6'); if (!root) return;
   const u = dssoUI, c = dssoCfg();
-  if (!u || !c) { root.replaceChildren(); root._html = root._key = ''; return; }
+  if (!u || !c) { closeSheet(root); return; }
   let inner;
   if (u.view === 'connect') {
     inner = `<div class="sheet-head"><h2 id="dsso-h">Connect ${esc(u.name)} to DUPR</h2><button type="button" class="x" data-dsso="close" aria-label="Close">✕</button></div>
@@ -108,9 +109,13 @@ function renderDsso() {
         ${ready.length || failed.length ? `<label class="dsso-check"><input type="checkbox" data-dsso-ok ${u.ok ? 'checked' : ''}><span>I checked these scores and players. Send ${ready.length} match${ready.length === 1 ? '' : 'es'} to DUPR.</span></label>
           <div class="ev-actions"><button class="btn btn-ink ev-small" data-dsso="send" ${u.ok && ready.length && !u.busy && !r.paused ? '' : 'disabled'}>${u.busy ? 'Sending…' : `Send ${ready.length} to DUPR`}</button>${failed.length ? `<button class="btn btn-soft ev-small" data-dsso="retry" ${u.ok && !u.busy && !r.paused ? '' : 'disabled'}>Try the ${failed.length} refused again</button>` : ''}</div>` : ''}`}`;
   }
-  setSheet(root, `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dsso-h"><span class="grip"></span>${inner}</div></div>`, u.view + (u.event ? u.event.id : u.name));
+  setSheet(root, `<dialog class="sheet-dlg" closedby="any" aria-labelledby="dsso-h"><div class="sheet"><span class="grip"></span>${inner}</div></dialog>`, u.view + (u.event ? u.event.id : u.name), kind => { if (kind === 'close') dssoClose(); });
 }
-function dssoClose() { dssoUI = null; renderDsso(); }
+function dssoClose() {
+  const back = dssoOpener; dssoOpener = null;
+  dssoUI = null; renderDsso();
+  if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch {} }
+}
 async function dssoLink(userToken) {
   const u = dssoUI; if (!u || u.busy) return;
   u.busy = true; u.error = ''; renderDsso();
@@ -153,8 +158,8 @@ document.addEventListener('click', async e => {
   if (!b || !dssoCfg()) return;
   const a = b.dataset.dsso, name = b.dataset.name;
   if (a === 'close') dssoClose();
-  else if (a === 'connect') { dssoUI = { view: 'connect', name }; renderDsso(); }
-  else if (a === 'review-open') { dssoUI = { view: 'review', event: { id: b.dataset.id, name: evScreen && evScreen.event ? evScreen.event.name : 'Event' }, review: null, round: '', ok: false }; renderDsso(); dssoReview(); }
+  else if (a === 'connect') { dssoOpener = b; dssoUI = { view: 'connect', name }; renderDsso(); }
+  else if (a === 'review-open') { dssoOpener = b; dssoUI = { view: 'review', event: { id: b.dataset.id, name: evScreen && evScreen.event ? evScreen.event.name : 'Event' }, review: null, round: '', ok: false }; renderDsso(); dssoReview(); }
   else if (a === 'send') dssoSend(false);
   else if (a === 'retry') dssoSend(true);
   else if (a === 'refresh') {
@@ -175,4 +180,3 @@ document.addEventListener('change', e => {
   if (t.matches && t.matches('[data-dsso-round]')) { dssoUI.round = t.value; dssoUI.ok = false; renderDsso(); }
   if (t.matches && t.matches('[data-dsso-ok]')) { dssoUI.ok = t.checked; renderDsso(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && dssoUI) { e.stopImmediatePropagation(); dssoClose(); } }, true);

@@ -53,7 +53,7 @@ for (const [mode, opt] of states) {
   await audit(page, `${mode}: home`, report);
   for (const tab of ['leaders', 'history', 'rules']) { await page.click(`[data-tab="${tab}"]`); await sleep(250); await audit(page, `${mode}: ${tab}`, report); }
   await page.click('[data-tab="play"]'); await sleep(200);
-  if (await page.$('[data-act="me-open"]')) { await page.click('[data-act="me-open"]'); await sleep(300); await audit(page, `${mode}: profile sheet`, report); await page.keyboard.press('Escape'); await sleep(200); if (await page.$('.sheet-bg')) await page.evaluate(() => document.querySelector('.sheet-bg')?.click()); await sleep(200); }
+  if (await page.$('[data-act="me-open"]')) { await page.click('[data-act="me-open"]'); await sleep(300); await audit(page, `${mode}: profile sheet`, report); await page.keyboard.press('Escape'); await sleep(200); if (await page.$('dialog.sheet-dlg[open]')) await page.evaluate(() => document.querySelector('dialog.sheet-dlg[open]')?.close()); await sleep(200); }
   if (await page.$('[data-act="new-open"]')) { await page.click('[data-act="new-open"]'); await sleep(400); await audit(page, `${mode}: new game sheet`, report, '.sheet');
     for (const [i, n] of ['Ana', 'Ben', 'Cy', 'Di'].entries()) await page.type(`#name-${i >> 1}-${i & 1}`, n);
     await page.click('[data-act="start"]'); await sleep(500); await audit(page, `${mode}: court`, report, '.court');

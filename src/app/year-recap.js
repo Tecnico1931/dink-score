@@ -151,7 +151,7 @@ function recapViewHTML(name, year, rated) {
       <div class="field" style="margin:0"><span class="lab">Highlights</span><div class="rivals">${fpHTML}${rvHTML}</div></div>
       <button type="button" class="btn btn-ink block recap-share-btn" data-act="recap-share">${ICON.share}Share ${r.year} recap image</button>`;
   }
-  return `<div class="sheet-bg top"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pf-h"><span class="grip"></span>
+  return `<dialog class="sheet-dlg" closedby="any" aria-labelledby="pf-h"><div class="sheet"><span class="grip"></span>
     <div class="pf-head">
       <button type="button" class="x" data-act="recap-back" aria-label="Back to profile">${ICON.back}</button>
       <h2 id="pf-h" tabindex="-1">${r.year} in review</h2>
@@ -160,7 +160,7 @@ function recapViewHTML(name, year, rated) {
     <div class="recap-sub"><span class="avatar-mini"${typeof Rewards !== 'undefined' ? Rewards.frameAttr(r.name) : ''}>${avatarInner(r.name)}</span><span><b>${esc(r.name)}${youTag(r.name)}</b><small>${esc(recapFormatLabel(r))}</small></span></div>
     ${yearNav}
     ${content}
-  </div></div>`;
+  </div></dialog>`;
 }
 
 // Privacy-safe payload for the canvas share card (no club codes, tokens, or private identifiers).
