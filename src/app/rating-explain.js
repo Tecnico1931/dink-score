@@ -1,5 +1,4 @@
 /* ---------- rating change explanation sheet ---------- */
-let ratingExplain = null; // { name, mode, scope, from }
 function explainGamesFor(scope) {
   if (scope === 'season' && club) {
     const info = progressInfo();

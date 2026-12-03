@@ -20,7 +20,7 @@ test("what's new sheet has a dated id and short plain entries", () => {
 
 test("the built page and the a11y check use the same news id", () => {
   assert.ok(read('dink-score.html').includes(`const NEWS = { id: '${news[1]}'`));
-  assert.ok(read('index.html').includes(`const NEWS = { id: '${news[1]}'`));
+  assert.ok(read('app.js').includes(`const NEWS = { id: '${news[1]}'`));
   assert.ok(read('tools/a11y-check.mjs').includes(`"${news[1]}"`));
 });
 

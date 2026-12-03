@@ -3,8 +3,6 @@
 // the server confirms who they are with DUPR, and only a DUPR id and a rating are kept. Organizers review finished event
 // matches and send them to DUPR after an explicit confirm. DUPR numbers are shown as labelled by DUPR and never feed the
 // Dink Rating, achievements or the leaderboard order. (The self-reported rating further up is a separate thing.)
-let dsso = { code: null, cfg: null, loading: false, failedAt: 0 };
-let dssoUI = null; // { view: 'connect' | 'review', name, event, busy, error, review, round, ok, results }
 function dssoCfg() {
   if (!club || !API_OK) return null;
   if (dsso.code === club.code && dsso.cfg) return dsso.cfg.enabled ? dsso.cfg : null;

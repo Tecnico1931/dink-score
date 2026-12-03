@@ -2,7 +2,6 @@
 // An organizer sets an event up; the players in a match and organizers score it (or any member, if the organizer allows). The server keeps the rounds, courts and
 // standings and, when a match is finished, adds it to the club's games itself, so this screen never saves a game twice.
 const EV_FORMATS = [['roundrobin', 'Round robin'], ['pool_knockout', 'Pool + knockout'], ['single_elim', 'Single elim'], ['double_elim', 'Double elim']];
-const EV_FORMAT_NAME = { roundrobin: 'Round robin', pool_knockout: 'Pool play + knockout', single_elim: 'Single elimination', double_elim: 'Double elimination' };
 const EV_FORMAT_NOTE = {
   roundrobin: 'Round after round, on as many courts as you pick. Standings count wins, then point difference.',
   pool_knockout: 'A round robin first, then the best teams play a knockout bracket.',
@@ -17,10 +16,7 @@ const EV_ROT_NOTE = {
   'fixed-random': 'Teams are drawn at random.',
   'fixed-manual': 'Teams are the players in the order you tap them: 1st with 2nd, 3rd with 4th.'
 };
-let evScreen = null;  // null, or { view: 'list' | 'new' | 'detail', list, id, event, form, entry, edit, error, busy }
-let evSummary = [];   // the club's events, for the home tile
 let evPending = false;
-const canOrganize = () => !!club && (!!owners[club.code] || (!!club.hasPin && !!pins[club.code]));
 const evCall = body => api('events', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, adminCreds())) });
 const evTeamName = (t, ev) => (t ? BK.teamName(ev, t) : 'To be decided'); // a team's name from the sheet, else its players
 function evNewForm() {
@@ -59,7 +55,6 @@ async function evLoadMore() {
   if (evScreen === s) { s.loadingMore = false; renderEvents(true); }
 }
 // The Events tab page: its data, and the TV shortcut (the same share links as the event and league screens; only organizers can see a token).
-const evTab = { code: '', at: 0, busy: false, leagues: null, evd: null, lgd: null, tokens: {}, arm: '', err: '' };
 async function evTabLoad() {
   if (!club || !API_OK || evTab.busy) return;
   const code = club.code, same = () => !!club && club.code === code;
@@ -146,9 +141,6 @@ function renderEvents(force) {
   if (!had || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
 }
 BK.watchLogos();
-// The scroller (body) keeps a stable gutter, so the fixed tab bar is inset by its width to share the column's center.
-function syncGutter() { document.documentElement.style.setProperty('--sbw', (document.body.offsetWidth - document.body.clientWidth) + 'px'); }
-syncGutter(); window.addEventListener('resize', syncGutter);
 window.addEventListener('resize', () => { if (evScreen && evScreen.view === 'bracket') requestAnimationFrame(() => BK.fitAll($('#events'))); });
 document.addEventListener('focusout', () => { if (evPending) setTimeout(() => { if (evPending && !evTyping()) renderEvents(); }, 50); });
 setInterval(() => { if (evScreen && (evScreen.view === 'detail' || evScreen.view === 'bracket') && !document.hidden && !evScreen.busy && club) evLoad(evScreen.id, true); }, 8000);

@@ -1,5 +1,6 @@
 # The main script's modules, in the order of dink-score.html. build.cjs checks this list against src/app/*.js and the page.
-# Modules without a MODULE block in the page are emitted at its /*@APP*/ line in index.html.
+# Modules without a MODULE block in the page are emitted at its /*@APP*/ line in app.js.
+# Modules tagged `# chunk:<name>` are split into ES module chunks in chunks/<name>.js and loaded via dynamic import().
 core
 display-celebration
 display-live
@@ -11,47 +12,47 @@ account-sync
 club-sync
 pickup-sessions
 push-notifications
-rights-transfer
+rights-transfer # chunk:rights-transfer
 passkey-account
 live-sync
 log-result
-replay
-share-image
+replay # chunk:replay
+share-image # chunk:share-image
 identity
 achievements
 avatars
 court-board
 live-join
-watch-link
-analytics
+watch-link # chunk:watch-link
+analytics # chunk:analytics
 organizer-tools
 game-nights
 locations
 result-links
-year-recap
-rating-explain
+year-recap # chunk:year-recap
+rating-explain # chunk:rating-explain
 announce-banner
 inbox
 reactions
 paddles
 settings-sheet
-season-end
-club-links
+season-end # chunk:season-end
+club-links # chunk:club-links
 organizer-devices
 calendar-sync
 tutorial
-events-core
-events-import
-events-detail
-events-actions
-leagues-view
-leagues-actions
-dupr-link
+events-core # chunk:events
+events-import # chunk:events
+events-detail # chunk:events
+events-actions # chunk:events
+leagues-view # chunk:events
+leagues-actions # chunk:events
+dupr-link # chunk:dupr-link
 boot
-economy
-economypets
-economyshop
-economysound
-economycelebrate
-economypass
-economymanage
+economy # chunk:rewards
+economypets # chunk:rewards
+economyshop # chunk:rewards
+economysound # chunk:rewards
+economycelebrate # chunk:rewards
+economypass # chunk:rewards
+economymanage # chunk:rewards

@@ -1,7 +1,6 @@
 /* ---------- leagues and ladders (api/_leagues.js, through /api/events) ---------- */
 // A league is a season of weekly round robin matches in divisions; a ladder is a ranking moved by challenge matches. A new result goes through the
 // outbox like an event result (queueOp, so it waits for signal); fixing a score is organizer-only and online. The server also saves each result as a normal game, once.
-let lgScreen = null; // null, or { view: 'list' | 'new' | 'detail', list, id, league, form, entry, ch, plan (week form), rs (move form), ff (forfeit choice), error, busy }
 const lgCall = body => api('events', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, senderCreds(), adminCreds())) });
 const lgName = names => names.join(' & ');
 const lgQueued = (id, po) => lgScreen && lgScreen.league && clubOps().find(o => o.type === 'league-result' && o.leagueId === lgScreen.league.id && !!o.playoff === !!po && (o.matchId || o.key) === id);

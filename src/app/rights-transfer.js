@@ -27,9 +27,6 @@ async function moveOut() {
   } catch (err) { clubSheet.busy = false; clubSheet.error = err.message; }
   renderClub();
 }
-function adoptMoved() {
-  store.set('pb.clubs', clubs); store.set('pb.me', me); store.set('pb.owners', owners); store.set('pb.pins', pins);
-}
 async function moveIn(raw) {
   const code = Move.clean(raw);
   if (!code) { clubSheet.error = 'Transfer codes are 12 letters and numbers.'; renderClub(); return; }

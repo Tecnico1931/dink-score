@@ -17,6 +17,22 @@ let bumpTeam = null;
 let ratingMode = store.get('pb.rmode', 'doubles') === 'singles' ? 'singles' : 'doubles';
 let logForm = null; // the "log a result" sheet when open
 let shareSheet = null; // the "share result" sheet when open: { data, theme, url, file, token }
+let replay = null; // { g, status: 'loading' | 'ready' | 'error', msg, wins, states, model, i, playing, timer, opener }
+const canReplay = g => !g.logged && !!(g.rallyLog || g.replay);
+let ratingExplain = null; // { name, mode, scope, from }
+let dsso = { code: null, cfg: null, loading: false, failedAt: 0 };
+let dssoUI = null; // { view: 'connect' | 'review', name, event, busy, error, review, round, ok, results }
+let evScreen = null; // null, or { view: 'list' | 'new' | 'detail', list, id, event, form, entry, edit, error, busy }
+let evSummary = []; // the club's events, for the home tile
+const evTab = { code: '', at: 0, busy: false, leagues: null, evd: null, lgd: null, tokens: {}, arm: '', err: '' };
+const EV_FORMAT_NAME = { roundrobin: 'Round robin', pool_knockout: 'Pool play + knockout', single_elim: 'Single elimination', double_elim: 'Double elimination' };
+const canOrganize = () => !!club && (!!owners[club.code] || (!!club.hasPin && !!pins[club.code]));
+let lgScreen = null; // null, or { view: 'list' | 'new' | 'detail', list, id, league, form, entry, ch, plan (week form), rs (move form), ff (forfeit choice), error, busy }
+let watchKeys = (() => { const o = {}; for (const [k, v] of Object.entries(store.get('pb.watch', {}))) if (/^[0-9a-f]{16}$/.test(k) && typeof v === 'string') o[k] = v; return o; })();
+const watchIds = () => Object.keys(watchKeys).slice(-20);
+function adoptMoved() {
+  store.set('pb.clubs', clubs); store.set('pb.me', me); store.set('pb.owners', owners); store.set('pb.pins', pins);
+}
 
 const r2 = n => n.toFixed(2);
 const isDefaultName = n => /^Player \d+$/.test(n);

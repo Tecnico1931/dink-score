@@ -1,7 +1,3 @@
-<title>Dink Score</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 /* Layout: phone-first app. Home is a tile grid (now playing, log a result, top player, this week) over the game setup card.
    A floating pill tab bar. Scoring is two rounded court panels with condensed numerals and a score-call pill between them.
@@ -2648,9 +2644,6 @@ async function moveOut() {
   } catch (err) { clubSheet.busy = false; clubSheet.error = err.message; }
   renderClub();
 }
-function adoptMoved() {
-  store.set('pb.clubs', clubs); store.set('pb.me', me); store.set('pb.owners', owners); store.set('pb.pins', pins);
-}
 async function moveIn(raw) {
   const code = Move.clean(raw);
   if (!code) { clubSheet.error = 'Transfer codes are 12 letters and numbers.'; renderClub(); return; }
@@ -4260,9 +4253,7 @@ function editGame(g) {
 /* ---------- replay a game that was scored live ---------- */
 // The saved game carries only who won each rally (see Scoring); every state is rebuilt here with PB.rally, so the replay
 // can't disagree with the rules the game was scored by. Club games say `replay: true` and fetch the log when opened.
-let replay = null; // { g, status: 'loading' | 'ready' | 'error', msg, wins, states, model, i, playing, timer, opener }
 const replayLogs = {}; // game id -> log string, kept for the visit
-const canReplay = g => !g.logged && !!(g.rallyLog || g.replay);
 function replayBuild(r, raw) {
   const m = /^([01]):([01]{1,400})$/.exec(String(raw || ''));
   const g = r.g;
@@ -5490,8 +5481,6 @@ async function joinLiveGame(secret) {
 /* ---------- Apple Watch: link a watch, the linked watches, send this game (api/_watch.js through api/live.js; the scanner is scan.js, loaded on demand) ---------- */
 // pb.watch holds {linkId: revokeKey} for the watches this phone linked. Their ids go out with every game this phone publishes (publishLive), so a
 // new game is on those watches without a tap, and the key lets this phone unlink what it linked. Nothing else about a watch is kept here.
-let watchKeys = (() => { const o = {}; for (const [k, v] of Object.entries(store.get('pb.watch', {}))) if (/^[0-9a-f]{16}$/.test(k) && typeof v === 'string') o[k] = v; return o; })();
-const watchIds = () => Object.keys(watchKeys).slice(-20);
 function rememberWatch(id, key) { watchKeys[id] = key; for (const old of Object.keys(watchKeys).slice(0, -20)) delete watchKeys[old]; store.set('pb.watch', watchKeys); }
 function forgetWatch(id) { delete watchKeys[id]; store.set('pb.watch', watchKeys); }
 const watchCall = body => api('live', { method: 'POST', body: JSON.stringify(Object.assign({ code: liveCode() || club.code }, body)) }); // a game with no club is held in its quick game room
@@ -7278,7 +7267,6 @@ function renderProfile() {
 }
 /*MODULE-START:rating-explain*/
 /* ---------- rating change explanation sheet ---------- */
-let ratingExplain = null; // { name, mode, scope, from }
 function explainGamesFor(scope) {
   if (scope === 'season' && club) {
     const info = progressInfo();
@@ -7994,7 +7982,6 @@ document.addEventListener('touchend', e => {
 // An organizer sets an event up; the players in a match and organizers score it (or any member, if the organizer allows). The server keeps the rounds, courts and
 // standings and, when a match is finished, adds it to the club's games itself, so this screen never saves a game twice.
 const EV_FORMATS = [['roundrobin', 'Round robin'], ['pool_knockout', 'Pool + knockout'], ['single_elim', 'Single elim'], ['double_elim', 'Double elim']];
-const EV_FORMAT_NAME = { roundrobin: 'Round robin', pool_knockout: 'Pool play + knockout', single_elim: 'Single elimination', double_elim: 'Double elimination' };
 const EV_FORMAT_NOTE = {
   roundrobin: 'Round after round, on as many courts as you pick. Standings count wins, then point difference.',
   pool_knockout: 'A round robin first, then the best teams play a knockout bracket.',
@@ -8009,10 +7996,7 @@ const EV_ROT_NOTE = {
   'fixed-random': 'Teams are drawn at random.',
   'fixed-manual': 'Teams are the players in the order you tap them: 1st with 2nd, 3rd with 4th.'
 };
-let evScreen = null;  // null, or { view: 'list' | 'new' | 'detail', list, id, event, form, entry, edit, error, busy }
-let evSummary = [];   // the club's events, for the home tile
 let evPending = false;
-const canOrganize = () => !!club && (!!owners[club.code] || (!!club.hasPin && !!pins[club.code]));
 const evCall = body => api('events', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, adminCreds())) });
 const evTeamName = (t, ev) => (t ? BK.teamName(ev, t) : 'To be decided'); // a team's name from the sheet, else its players
 function evNewForm() {
@@ -8051,7 +8035,6 @@ async function evLoadMore() {
   if (evScreen === s) { s.loadingMore = false; renderEvents(true); }
 }
 // The Events tab page: its data, and the TV shortcut (the same share links as the event and league screens; only organizers can see a token).
-const evTab = { code: '', at: 0, busy: false, leagues: null, evd: null, lgd: null, tokens: {}, arm: '', err: '' };
 async function evTabLoad() {
   if (!club || !API_OK || evTab.busy) return;
   const code = club.code, same = () => !!club && club.code === code;
@@ -8138,9 +8121,6 @@ function renderEvents(force) {
   if (!had || root._focusKey !== key) { root._focusKey = key; const b = root.querySelector('.ev-back'); if (b) b.focus({ preventScroll: true }); }
 }
 BK.watchLogos();
-// The scroller (body) keeps a stable gutter, so the fixed tab bar is inset by its width to share the column's center.
-function syncGutter() { document.documentElement.style.setProperty('--sbw', (document.body.offsetWidth - document.body.clientWidth) + 'px'); }
-syncGutter(); window.addEventListener('resize', syncGutter);
 window.addEventListener('resize', () => { if (evScreen && evScreen.view === 'bracket') requestAnimationFrame(() => BK.fitAll($('#events'))); });
 document.addEventListener('focusout', () => { if (evPending) setTimeout(() => { if (evPending && !evTyping()) renderEvents(); }, 50); });
 setInterval(() => { if (evScreen && (evScreen.view === 'detail' || evScreen.view === 'bracket') && !document.hidden && !evScreen.busy && club) evLoad(evScreen.id, true); }, 8000);
@@ -8865,7 +8845,6 @@ document.addEventListener('change', e => {
 /* ---------- leagues and ladders (api/_leagues.js, through /api/events) ---------- */
 // A league is a season of weekly round robin matches in divisions; a ladder is a ranking moved by challenge matches. A new result goes through the
 // outbox like an event result (queueOp, so it waits for signal); fixing a score is organizer-only and online. The server also saves each result as a normal game, once.
-let lgScreen = null; // null, or { view: 'list' | 'new' | 'detail', list, id, league, form, entry, ch, plan (week form), rs (move form), ff (forfeit choice), error, busy }
 const lgCall = body => api('events', { method: 'POST', body: JSON.stringify(Object.assign({ code: club.code }, body, senderCreds(), adminCreds())) });
 const lgName = names => names.join(' & ');
 const lgQueued = (id, po) => lgScreen && lgScreen.league && clubOps().find(o => o.type === 'league-result' && o.leagueId === lgScreen.league.id && !!o.playoff === !!po && (o.matchId || o.key) === id);
@@ -9785,8 +9764,6 @@ document.addEventListener('keydown', e => {
 // the server confirms who they are with DUPR, and only a DUPR id and a rating are kept. Organizers review finished event
 // matches and send them to DUPR after an explicit confirm. DUPR numbers are shown as labelled by DUPR and never feed the
 // Dink Rating, achievements or the leaderboard order. (The self-reported rating further up is a separate thing.)
-let dsso = { code: null, cfg: null, loading: false, failedAt: 0 };
-let dssoUI = null; // { view: 'connect' | 'review', name, event, busy, error, review, round, ok, results }
 function dssoCfg() {
   if (!club || !API_OK) return null;
   if (dsso.code === club.code && dsso.cfg) return dsso.cfg.enabled ? dsso.cfg : null;
@@ -9965,6 +9942,9 @@ document.addEventListener('change', e => {
 /*MODULE-END:dupr-link*/
 
 /*MODULE-START:boot*/
+// The scroller (body) keeps a stable gutter, so the fixed tab bar is inset by its width to share the column's center.
+function syncGutter() { document.documentElement.style.setProperty('--sbw', (document.body.offsetWidth - document.body.clientWidth) + 'px'); }
+syncGutter(); window.addEventListener('resize', syncGutter);
 if (live && live.state.winner === null && live.open) keepAwake(true);
 applyDisplay();
 render();

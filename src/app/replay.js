@@ -1,9 +1,7 @@
 /* ---------- replay a game that was scored live ---------- */
 // The saved game carries only who won each rally (see Scoring); every state is rebuilt here with PB.rally, so the replay
 // can't disagree with the rules the game was scored by. Club games say `replay: true` and fetch the log when opened.
-let replay = null; // { g, status: 'loading' | 'ready' | 'error', msg, wins, states, model, i, playing, timer, opener }
 const replayLogs = {}; // game id -> log string, kept for the visit
-const canReplay = g => !g.logged && !!(g.rallyLog || g.replay);
 function replayBuild(r, raw) {
   const m = /^([01]):([01]{1,400})$/.exec(String(raw || ''));
   const g = r.g;
