@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dinkscore</string>
+			</array>
+		</dict>
+	</array>
+	<key>DinkBaseURL</key>
+	<string>$(DINK_BASE_URL)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Dink Score uses the camera to scan QR codes when linking an Apple Watch.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Dink Score saves shareable result cards to your Photos library.</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>dinkscore.vercel.app</string>
+	</array>
+</dict>
+</plist>

@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install; fonts are same-origin and cached the first time they load.
 // Bump VERSION whenever index.html changes so phones pick up the new copy.
-const VERSION = 'dink-score-v226';
+const VERSION = 'dink-score-v227';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js',
   'chunks/analytics.js', 'chunks/club-links.js', 'chunks/dupr-link.js', 'chunks/events.js',

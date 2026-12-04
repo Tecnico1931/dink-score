@@ -522,19 +522,42 @@ async function updateSharePreview() {
   if (img) { img.onload = () => box.classList.remove('busy'); img.src = s.url; }
   document.querySelectorAll('#sheet5 [data-act="share-go"], #sheet5 [data-act="share-save"]').forEach(b => { b.disabled = false; });
 }
+function nativeShareFile(file, fname) {
+  if (!file || !window.DinkNative || typeof window.DinkNative.shareImage !== 'function' || typeof FileReader === 'undefined') return false;
+  try {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try { window.DinkNative.shareImage(String(reader.result || ''), fname || file.name || 'dink-score-result.png'); } catch {}
+    };
+    reader.readAsDataURL(file);
+    return true;
+  } catch { return false; }
+}
 function shareImage() {
   const f = shareSheet && shareSheet.file;
   if (!f) return;
+  const fname = (shareSheet && shareSheet.filename) || f.name || 'dink-score-result.png';
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    if (!nativeShareFile(f, fname)) showToast("Couldn't share. Try Save image.", false);
+    return;
+  }
   try {
-    navigator.share({ files: [f] }).catch(err => { if (!err || err.name !== 'AbortError') showToast("Couldn't share. Try Save image.", false); });
-  } catch { showToast("Couldn't share. Try Save image.", false); }
+    navigator.share({ files: [f] }).catch(err => {
+      if (err && err.name === 'AbortError') return;
+      if (!nativeShareFile(f, fname)) showToast("Couldn't share. Try Save image.", false);
+    });
+  } catch {
+    if (!nativeShareFile(f, fname)) showToast("Couldn't share. Try Save image.", false);
+  }
 }
 function saveShareImage() {
   const f = shareSheet && shareSheet.file;
   if (!f) return;
+  const fname = (shareSheet && shareSheet.filename) || 'dink-score-result.png';
+  if (nativeShareFile(f, fname)) return;
   const url = URL.createObjectURL(f);
   const a = document.createElement('a');
-  a.href = url; a.download = (shareSheet && shareSheet.filename) || 'dink-score-result.png';
+  a.href = url; a.download = fname;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }

@@ -867,6 +867,12 @@ function applyDisplay() {
   r.toggleAttribute('data-outdoor', res.outdoor); r.toggleAttribute('data-large', res.large);
   const cs = document.querySelector('meta[name=color-scheme]'); if (cs) cs.content = res.colorScheme;
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = res.themeColor;
+  try {
+    if (window.DinkNative && typeof window.DinkNative.themeChanged === 'function') {
+      const isDark = res.colorScheme === 'dark' || (res.colorScheme === 'light dark' && !!(darkMQ && darkMQ.matches));
+      window.DinkNative.themeChanged(res.themeColor, isDark);
+    }
+  } catch {}
 }
 function setDisplay(patch) { display = DisplayPrefs.normalize(Object.assign({}, display, patch)); store.set('pb.display', display); applyDisplay(); }
 function setCelebration(patch) { celebration = Celebration.normalize(Object.assign({}, celebration, patch)); store.set('pb.celebration', celebration); }
@@ -893,7 +899,12 @@ function announce(msg) {
   el.textContent = ''; clearTimeout(announce.t);
   announce.t = setTimeout(() => { el.textContent = msg; }, 60);
 }
-const buzz = () => { try { navigator.vibrate && navigator.vibrate(12); } catch {} };
+const buzz = () => {
+  try {
+    if (window.DinkNative && typeof window.DinkNative.haptic === 'function') { window.DinkNative.haptic('light'); return; }
+    navigator.vibrate && navigator.vibrate(12);
+  } catch {}
+};
 let confettiTimer = null;
 function clearConfetti() {
   clearTimeout(confettiTimer); confettiTimer = null;
@@ -944,6 +955,9 @@ function celebrateWin(beforeWinner, winner) {
   const opts = { on: celebration.on, beforeWinner, winner, reducedMotion, muted: celebration.muted };
   if (Celebration.shouldShopFx(opts) && typeof rwWinFx === 'function' && rwWinFx(winner, reducedMotion)) { /* a worn rewarded celebration replaces the default burst */ }
   else if (Celebration.shouldConfetti(opts)) launchConfetti(winner);
+  if (Celebration.shouldShopFx(opts) || Celebration.shouldConfetti(opts)) {
+    try { if (window.DinkNative && typeof window.DinkNative.haptic === 'function') window.DinkNative.haptic('success'); } catch {}
+  }
   if (Celebration.shouldSound(opts) && !(typeof rwPlayWinSound === 'function' && rwPlayWinSound())) playCelebrationSound(); // a worn victory sound replaces the default chime
 }
 // A win is not itself a tap, and iOS refuses to start audio outside one. So while this phone has Win celebration on and Sound on (the player's own
@@ -3536,6 +3550,9 @@ function rulesView() {
 /* ---------- scoring screen ---------- */
 let wakeLock = null;
 async function keepAwake(on) {
+  try {
+    if (window.DinkNative && typeof window.DinkNative.setKeepAwake === 'function') window.DinkNative.setKeepAwake(!!on);
+  } catch {}
   try {
     if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="status_bar_light">#F2F4F7</color>
+    <color name="status_bar_dark">#0A0F17</color>
+    <color name="nav_bar_light">#F2F4F7</color>
+    <color name="nav_bar_dark">#0A0F17</color>
+    <color name="splash_bg">#F2F4F7</color>
+    <color name="brand_green">#0E7A55</color>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DinkScore" parent="@android:style/Theme.DeviceDefault.NoActionBar" />
+    <style name="Theme.DinkScore.Launcher" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+    </style>
+</resources>
