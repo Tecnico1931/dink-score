@@ -23,6 +23,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 
 - Accessibility: tokens and court colours are pinned by `test/contrast.test.js` (WCAG ratios), so a colour change that drops a pair fails `npm test`; `tools/a11y-check.mjs` (axe, 44 px, 12 px, reflow; local Chrome, not CI) covers the rest. The per-device outdoor display is `pb.display` (`data-outdoor`/`data-large` on `<html>`, CSS between `A11Y-START/END`). Announce through `announce()` (persistent `#a11y-live`), never a live region inside the court, which is rebuilt every rally. Details in `ops/accessibility.md`.
 - Apple Watch app: `watch/` (watch-only SwiftUI app + `Packages/DinkCore`, see `watch/README.md`; never deployed, `.vercelignore`). Its Swift copies of the scoring rules, pairing hashes and QR encoder are pinned to the JS by fixtures from `node tools/pb-vectors.mjs` (CI runs `--check`; rerun it when `api/_pb.js`, `api/_watchrules.js` or the vendored QR library change). Swift checks need a Mac: `swift test --package-path watch/Packages/DinkCore`, `node tools/watch-swift-check.mjs` (client against the real handlers, PGlite).
+- Native mobile wrappers: `ios/` (SwiftUI + `WKWebView` with `Packages/DinkBridgeCore` and `window.DinkNative` hooks, see `ios/README.md`) and `android/` (Trusted Web Activity via `androidbrowserhelper`, see `android/README.md`). Both target `https://dinkscore.vercel.app` by default and are excluded from Vercel via `.vercelignore`.
 
 ## Maintaining this file
 

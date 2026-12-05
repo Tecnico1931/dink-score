@@ -6,3 +6,16 @@ Thumbs.db
 .env*
 public/
 .claude/
+
+# iOS / Swift
+ios/**/xcuserdata/
+ios/Packages/*/.build/
+*.xcuserstate
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
