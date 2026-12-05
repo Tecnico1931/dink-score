@@ -33,15 +33,27 @@ struct DinkWebView: UIViewRepresentable {
         webView.scrollView.backgroundColor = .clear
 
         let initialURL = model.pendingURL ?? model.baseURL
-        model.pendingURL = nil
+        if let pending = model.pendingURL {
+            context.coordinator.lastLoadedPendingURL = pending
+            Task { @MainActor in
+                if model.pendingURL == pending {
+                    model.pendingURL = nil
+                }
+            }
+        }
         context.coordinator.lastReloadToken = model.reloadToken
         webView.load(URLRequest(url: initialURL))
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        if let pending = model.pendingURL {
-            model.pendingURL = nil
+        if let pending = model.pendingURL, context.coordinator.lastLoadedPendingURL != pending {
+            context.coordinator.lastLoadedPendingURL = pending
+            Task { @MainActor in
+                if model.pendingURL == pending {
+                    model.pendingURL = nil
+                }
+            }
             webView.load(URLRequest(url: pending))
         } else if context.coordinator.lastReloadToken != model.reloadToken {
             context.coordinator.lastReloadToken = model.reloadToken
@@ -61,6 +73,7 @@ struct DinkWebView: UIViewRepresentable {
         let model: WebViewModel
         let bridgeHandler: BridgeHandler
         var lastReloadToken = 0
+        var lastLoadedPendingURL: URL?
 
         init(model: WebViewModel) {
             self.model = model
@@ -153,7 +166,7 @@ struct DinkWebView: UIViewRepresentable {
         ) {
             presentAlert(title: nil, message: message, actions: [
                 UIAlertAction(title: "OK", style: .default) { _ in completionHandler() }
-            ])
+            ], onUnavailable: completionHandler)
         }
 
         func webView(
@@ -165,7 +178,7 @@ struct DinkWebView: UIViewRepresentable {
             presentAlert(title: nil, message: message, actions: [
                 UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) },
                 UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) }
-            ])
+            ], onUnavailable: { completionHandler(false) })
         }
 
         func webView(
@@ -202,9 +215,10 @@ struct DinkWebView: UIViewRepresentable {
             }
         }
 
-        private func presentAlert(title: String?, message: String, actions: [UIAlertAction]) {
+        private func presentAlert(title: String?, message: String, actions: [UIAlertAction], onUnavailable: @escaping () -> Void) {
             Task { @MainActor in
                 guard let presenter = Self.topViewController() else {
+                    onUnavailable()
                     return
                 }
                 let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)

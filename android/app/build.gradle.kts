@@ -21,6 +21,14 @@ android {
 
         manifestPlaceholders["dinkHost"] = dinkHost
         manifestPlaceholders["dinkLaunchUrl"] = dinkBaseUrl
+
+        val escapedBaseUrl = dinkBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+        val assetStatements = "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"$escapedBaseUrl\\\"}}]"
+        resValue("string", "asset_statements", assetStatements)
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     buildTypes {

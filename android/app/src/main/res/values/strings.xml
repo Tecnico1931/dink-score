@@ -3,11 +3,4 @@
     <string name="app_name">Dink Score</string>
     <string name="shortcut_play_short">Score</string>
     <string name="shortcut_play_long">Start a game</string>
-    <string name="asset_statements" translatable="false">[{
-        "relation": ["delegate_permission/common.handle_all_urls"],
-        "target": {
-            "namespace": "web",
-            "site": "https://dinkscore.vercel.app"
-        }
-    }]</string>
 </resources>

@@ -73,6 +73,10 @@ final class BridgeHandler: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == NativeBridge.handlerName,
+              message.frameInfo.isMainFrame,
+              let senderURL = message.frameInfo.request.url,
+              let model,
+              AppRouting.isSameOrigin(senderURL, baseURL: model.baseURL),
               let parsed = BridgeMessage.parse(body: message.body) else {
             return
         }
